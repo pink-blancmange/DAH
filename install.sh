@@ -21,6 +21,12 @@ if ! dpkg -s libfuse2t64 >/dev/null 2>&1 && ! dpkg -s libfuse2 >/dev/null 2>&1; 
   sudo apt-get install -y libfuse2t64 2>/dev/null || sudo apt-get install -y libfuse2
 fi
 
+if ! command -v unsquashfs >/dev/null 2>&1; then
+  echo "Installing squashfs-tools for AppImage icon and metadata extraction..."
+  sudo apt-get update
+  sudo apt-get install -y squashfs-tools
+fi
+
 echo "Building DAH..."
 (cd "$REPO_DIR" && go build -o "$BIN_DIR/dah" .)
 

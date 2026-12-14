@@ -467,16 +467,18 @@ func findAppImageSquashOffset(path string) int64 {
 		return -1
 	}
 	defer f.Close()
-	buf := make([]byte, 512*1024)
+	buf := make([]byte, 4*1024*1024)
 	n, err := io.ReadFull(f, buf)
 	if err != nil && n < 64 {
 		return -1
 	}
 	// SquashFS superblock starts after the ELF runtime (typically >= 32KB)
-	for off := 32768; off+4 <= n; off += 4 {
-		if buf[off] == 'h' && buf[off+1] == 's' && buf[off+2] == 'q' && buf[off+3] == 's' {
-			return int64(off)
-		}
+	const minOff = 32768
+	if n <= minOff {
+		return -1
+	}
+	if idx := bytes.Index(buf[minOff:n], []byte("hsqs")); idx >= 0 {
+		return int64(minOff + idx)
 	}
 	return -1
 }
@@ -489,14 +491,14 @@ func inspectAppImageMetadata(ctx context.Context, fullPath string, baseName stri
 	}
 	defer os.RemoveAll(tmpDir)
 
-	cctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
 	squashRoot := filepath.Join(tmpDir, "squashfs-root")
 	extractedViaUnsquash := false
 	if hasCmd("unsquashfs") {
 		if off := findAppImageSquashOffset(fullPath); off > 0 {
-			ucmd := exec.CommandContext(cctx, "unsquashfs", "-no-progress", "-f", "-o", strconv.FormatInt(off, 10), "-d", squashRoot, fullPath, "*.desktop", "usr/share/applications/*.desktop", ".DirIcon", "*.png", "*.svg")
+			ucmd := exec.CommandContext(cctx, "unsquashfs", "-no-progress", "-f", "-o", strconv.FormatInt(off, 10), "-d", squashRoot, fullPath, "*.desktop", "usr/share/applications/*.desktop", ".DirIcon", "*.png", "*.svg", "usr/share/icons/*")
 			if ucmd.Run() == nil {
 				extractedViaUnsquash = true
 			}
@@ -505,23 +507,30 @@ func inspectAppImageMetadata(ctx context.Context, fullPath string, baseName stri
 
 	if !extractedViaUnsquash {
 		_ = os.Chmod(fullPath, 0o755)
-		cmd := exec.CommandContext(cctx, fullPath, "--appimage-extract", "*.desktop")
-		cmd.Dir = tmpDir
-		_ = cmd.Run()
+		for _, pat := range []string{"*.desktop", "usr/share/applications/*.desktop", ".DirIcon", "*.png", "*.svg", "usr/share/icons/*"} {
+			cmd := exec.CommandContext(cctx, fullPath, "--appimage-extract", pat)
+			cmd.Dir = tmpDir
+			_ = cmd.Run()
+		}
+		// If .DirIcon is a relative symlink whose target wasn't at root, extract that target explicitly
+		dirIconPath := filepath.Join(squashRoot, ".DirIcon")
+		if info, lerr := os.Lstat(dirIconPath); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			if linkDest, rerr := os.Readlink(dirIconPath); rerr == nil {
+				relTarget := strings.TrimPrefix(filepath.Clean(linkDest), "/")
+				if relTarget != "" && !strings.HasPrefix(relTarget, "..") {
+					cmd := exec.CommandContext(cctx, fullPath, "--appimage-extract", relTarget)
+					cmd.Dir = tmpDir
+					_ = cmd.Run()
+				}
+			}
+		}
 	}
 
 	var desktopFile string
 	if matches, _ := filepath.Glob(filepath.Join(squashRoot, "*.desktop")); len(matches) > 0 {
 		desktopFile = matches[0]
-	} else {
-		if !extractedViaUnsquash {
-			cmd2 := exec.CommandContext(cctx, fullPath, "--appimage-extract", "usr/share/applications/*.desktop")
-			cmd2.Dir = tmpDir
-			_ = cmd2.Run()
-		}
-		if matches, _ := filepath.Glob(filepath.Join(squashRoot, "usr", "share", "applications", "*.desktop")); len(matches) > 0 {
-			desktopFile = matches[0]
-		}
+	} else if matches, _ := filepath.Glob(filepath.Join(squashRoot, "usr", "share", "applications", "*.desktop")); len(matches) > 0 {
+		desktopFile = matches[0]
 	}
 
 	var iconKey string
@@ -532,52 +541,73 @@ func inspectAppImageMetadata(ctx context.Context, fullPath string, baseName stri
 		title = cleanAppImageTitle(baseName)
 	}
 
-	// Try extracting bundled icon (.DirIcon or <iconKey>.png/.svg)
+	if !extractedViaUnsquash && iconKey != "" {
+		for _, pat := range []string{iconKey + ".png", iconKey + ".svg", "usr/share/icons/**/" + iconKey + ".png", "usr/share/icons/**/" + iconKey + ".svg"} {
+			icmd := exec.CommandContext(cctx, fullPath, "--appimage-extract", pat)
+			icmd.Dir = tmpDir
+			_ = icmd.Run()
+		}
+	}
+
+	// Pick the best bundled icon (.DirIcon target, matching iconKey, or largest .png/.svg)
 	_ = os.MkdirAll(appImageIconsDir(), 0o755)
 	cleanStem := strings.ToLower(regexp.MustCompile(`[^a-zA-Z0-9._-]+`).ReplaceAllString(strings.TrimSuffix(baseName, filepath.Ext(baseName)), "-"))
 
-	patterns := []string{".DirIcon"}
-	if iconKey != "" {
-		patterns = append(patterns, iconKey+".png", iconKey+".svg", "usr/share/icons/**/"+iconKey+".png", "usr/share/icons/**/"+iconKey+".svg")
-	}
-	for _, pat := range patterns {
-		icmd := exec.CommandContext(cctx, fullPath, "--appimage-extract", pat)
-		icmd.Dir = tmpDir
-		_ = icmd.Run()
-	}
+	var bestData []byte
+	var bestExt string
+	bestScore := -1
 
-	var foundIcon string
 	_ = filepath.WalkDir(squashRoot, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || foundIcon != "" {
+		if err != nil || d.IsDir() {
 			return nil
 		}
 		low := strings.ToLower(d.Name())
-		if d.Name() == ".DirIcon" || strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".svg") {
-			// Resolve symlink inside squashfs-root if .DirIcon points to another file
-			realSrc := p
-			if info, lerr := os.Lstat(p); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
-				if linkDest, rerr := os.Readlink(p); rerr == nil {
-					cand := filepath.Join(filepath.Dir(p), linkDest)
-					if _, serr := os.Stat(cand); serr == nil {
-						realSrc = cand
-					}
+		if d.Name() != ".DirIcon" && !strings.HasSuffix(low, ".png") && !strings.HasSuffix(low, ".svg") {
+			return nil
+		}
+		realSrc := p
+		if info, lerr := os.Lstat(p); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			if linkDest, rerr := os.Readlink(p); rerr == nil {
+				cand := filepath.Join(filepath.Dir(p), linkDest)
+				if _, serr := os.Stat(cand); serr == nil {
+					realSrc = cand
 				}
 			}
-			if data, rerr := os.ReadFile(realSrc); rerr == nil && len(data) > 0 {
-				ext := ".png"
-				if bytes.HasPrefix(bytes.TrimSpace(data), []byte("<svg")) || strings.HasSuffix(low, ".svg") {
-					ext = ".svg"
-				}
-				destIcon := filepath.Join(appImageIconsDir(), cleanStem+ext)
-				if os.WriteFile(destIcon, data, 0o644) == nil {
-					foundIcon = destIcon
-				}
-			}
+		}
+		data, rerr := os.ReadFile(realSrc)
+		if rerr != nil || len(data) == 0 {
+			return nil
+		}
+		ext := ".png"
+		isSVG := bytes.HasPrefix(bytes.TrimSpace(data), []byte("<svg")) || strings.HasSuffix(low, ".svg")
+		if isSVG {
+			ext = ".svg"
+		}
+		score := len(data)
+		if d.Name() == ".DirIcon" {
+			score += 10_000_000
+		} else if iconKey != "" && strings.TrimSuffix(d.Name(), filepath.Ext(d.Name())) == iconKey {
+			score += 5_000_000
+		}
+		if isSVG {
+			score += 2_000_000
+		}
+		if score > bestScore {
+			bestScore = score
+			bestData = data
+			bestExt = ext
 		}
 		return nil
 	})
 
-	return title, foundIcon
+	if len(bestData) > 0 {
+		destIcon := filepath.Join(appImageIconsDir(), cleanStem+bestExt)
+		if os.WriteFile(destIcon, bestData, 0o644) == nil {
+			savedIcon = destIcon
+		}
+	}
+
+	return title, savedIcon
 }
 
 var (
@@ -1861,7 +1891,7 @@ func buildCommand(req ActionRequest) (string, []string, error) {
 			return "", nil, errors.New("AppImage file not found")
 		}
 		_ = os.Chmod(fullPath, 0o755)
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 28*time.Second)
 		dispName, extractedIcon := inspectAppImageMetadata(ctx, fullPath, base)
 		cancel()
 
