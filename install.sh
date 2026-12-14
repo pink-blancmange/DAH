@@ -14,6 +14,13 @@ if ! command -v go >/dev/null 2>&1; then
   sudo apt-get update && sudo apt-get install -y golang-go
 fi
 
+# Ensure FUSE 2 runtime library is present for Type 2 AppImages (without replacing fuse3)
+if ! dpkg -s libfuse2t64 >/dev/null 2>&1 && ! dpkg -s libfuse2 >/dev/null 2>&1; then
+  echo "Installing FUSE 2 runtime library for AppImage support..."
+  sudo apt-get update
+  sudo apt-get install -y libfuse2t64 2>/dev/null || sudo apt-get install -y libfuse2
+fi
+
 echo "Building DAH..."
 (cd "$REPO_DIR" && go build -o "$BIN_DIR/dah" .)
 

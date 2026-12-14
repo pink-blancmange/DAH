@@ -267,6 +267,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    overflow-wrap: anywhere;
   }
   .app-title {
     font-weight: 600;
@@ -989,7 +990,7 @@ function renderAppImageCard(rows, currentDir) {
         <td style="white-space:nowrap;">${srcBadge('appimage')} <span class="muted">${esc(r.origin)}</span></td>
         <td style="white-space:nowrap;">${r.version ? `<code>${esc(r.version)}</code>` : '-'}</td>
         <td style="white-space:nowrap;">${statusBadge}</td>
-        <td style="white-space:nowrap;"><div style="display:inline-flex;gap:6px;align-items:center;">${actions.join('')}</div></td>
+        <td><div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;align-items:center;">${actions.join('')}</div></td>
       </tr>
     `;
   }).join('');
@@ -1146,15 +1147,15 @@ function renderInstalled() {
       <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
       <td>${it.version ? `<code>${esc(it.version)}</code>` : '<span class="muted">-</span>'}</td>
       <td class="muted">${esc(it.description)}</td>
-      <td style="white-space:nowrap;"><div style="display:inline-flex;gap:6px;align-items:center;">
+      <td><div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;align-items:center;">
         ${it.source === 'appimage' ? `
-          <button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(it.name)}" onclick="launchAppImageBtn(this)">Launch</button>
-          <button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(it.name)}" onclick="trackAppImageBtn(this)">Track Source</button>
-          <button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(it.name)}" onclick="desktopAppImageBtn(this)">${it.menuAdded ? 'In Menu' : '+ Menu'}</button>
+          <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="launchAppImageBtn(this)">Launch</button>
+          <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="trackAppImageBtn(this)">Track Source</button>
+          <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="desktopAppImageBtn(this)">${it.menuAdded ? 'In Menu' : '+ Menu'}</button>
         ` : ''}
         ${it.protected
           ? '<span class="badge" title="Essential system or driver package">Protected</span>'
-          : `<button class="btn danger" style="padding:3px 9px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="removeBtn(this)">Remove</button>`}
+          : `<button class="btn danger" style="padding:3px 8px;font-size:0.77rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="removeBtn(this)">Remove</button>`}
       </div></td>
     </tr>
   `).join('');
