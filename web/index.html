@@ -455,6 +455,30 @@
     border-color: var(--border-strong);
     background: var(--panel-hover);
   }
+  .app-card-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    object-fit: contain;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    padding: 3px;
+  }
+  .app-card-fallback {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    color: var(--accent);
+  }
   .app-card-top {
     display: flex;
     align-items: flex-start;
@@ -604,11 +628,13 @@
 
   <div id="view-store" style="display:none;">
     <div id="store-err" class="err"></div>
+    <div id="store-activity"></div>
     <div id="store-results"></div>
   </div>
 
   <div id="view-installed" style="display:none;">
     <div id="inst-err" class="err"></div>
+    <div id="inst-activity"></div>
     <div id="inst-results"></div>
   </div>
 
@@ -647,11 +673,9 @@ let activityState = 'idle'; // 'idle' | 'running' | 'done' | 'error'
 
 function isDesktopApp(it) {
   if (!it) return false;
-  if (it.source === 'flatpak' || it.source === 'snap' || it.source === 'appimage') return true;
-  if (it.title && it.title.trim() !== '' && it.title.trim().toLowerCase() !== (it.name || '').trim().toLowerCase()) {
-    return true;
-  }
-  return false;
+  if (it.source === 'appimage' || it.source === 'flatpak') return true;
+  if (it.source === 'snap') return !it.protected;
+  return !!it.desktopApp;
 }
 
 function isPlumbingPackage(it) {
@@ -663,7 +687,7 @@ function friendlySourceLabel(src) {
     case 'flatpak': return 'Flathub';
     case 'snap': return 'Snap';
     case 'appimage': return 'AppImage';
-    case 'custom-repo': return 'Official App Repo';
+    case 'custom-repo': return 'App Repo';
     default: return 'Debian';
   }
 }
@@ -676,10 +700,12 @@ function setUpdateControlsBusy(busy) {
 }
 
 function renderActivityBanner() {
-  const box = document.getElementById('updates-activity');
-  if (!box) return;
+  const boxes = ['updates-activity', 'store-activity', 'inst-activity']
+    .map(id => document.getElementById(id))
+    .filter(Boolean);
+  if (!boxes.length) return;
   if (activityState === 'idle') {
-    box.innerHTML = '';
+    for (const b of boxes) b.innerHTML = '';
     return;
   }
   const latest = activityLines.length ? activityLines[activityLines.length - 1] : 'Working...';
@@ -691,7 +717,7 @@ function renderActivityBanner() {
     ? '<button class="btn" style="padding:3px 9px;font-size:0.76rem;" onclick="dismissActivityBanner()">Dismiss</button>'
     : '';
   const recentLog = activityLines.slice(-8).map(l => esc(l)).join('\n');
-  box.innerHTML = `
+  const html = `
     <div class="${cls}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
@@ -709,6 +735,7 @@ function renderActivityBanner() {
       ` : ''}
     </div>
   `;
+  for (const b of boxes) b.innerHTML = html;
 }
 
 function dismissActivityBanner() {
@@ -906,6 +933,7 @@ function toggleLogDock(ev) {
 
 function appendLog(line) {
   const cleanLine = String(line ?? '').trim();
+  if (cleanLine.startsWith('ERROR:') || cleanLine.startsWith('Error:')) lastStreamHadError = true;
   if (cleanLine && activityState === 'running') {
     activityLines.push(cleanLine);
     if (activityLines.length > 80) activityLines.shift();
@@ -1003,6 +1031,7 @@ async function pollKernel(fresh = false) {
   try {
     const res = await fetch('/api/kernel' + (fresh ? '?fresh=1' : ''));
     const rep = await res.json();
+    latestKernelReport = rep;
     updateHoldButton(rep.branchHeld);
 
     const branch = rep.runningBranch || '6.12';
@@ -1182,7 +1211,6 @@ async function saveDKMSModules(ev) {
       body: JSON.stringify({ dkmsModules: mods })
     });
     const data = await res.json();
-    latestKernelReport = data;
     if (!res.ok) {
       appendLog('Config error: ' + (data.error || 'failed'));
       return;
@@ -1282,7 +1310,7 @@ function renderSimpleUpdates(data) {
       </div>
     </div>
   `;
-  if (latestKernelReport && latestKernelReport.available && latestKernelReport.available.stagedDkmsReady) {
+  if (latestKernelReport && latestKernelReport.available && latestKernelReport.available.stagedDKMSReady) {
     hwBanner = `
       <div class="card" style="border-color:rgba(88,166,255,0.35);">
         <div class="card-head">
@@ -1573,13 +1601,27 @@ function renderFeaturedStore(data) {
 }
 
 async function installFeaturedBtn(btn) {
-  await runStream({
-    action: 'install',
-    source: btn.getAttribute('data-src'),
-    target: btn.getAttribute('data-target')
-  });
-  featuredCache = null;
-  loadFeaturedStore(true);
+  const src = btn.getAttribute('data-src');
+  const target = btn.getAttribute('data-target');
+  btn.disabled = true;
+  btn.textContent = 'Installing...';
+  activityTitle = `Installing ${target}...`;
+  activityLines = [`Installing ${target} from ${friendlySourceLabel(src)}...`];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await runStream({
+      action: 'install',
+      source: src,
+      target: target
+    });
+    featuredCache = null;
+    await loadFeaturedStore(true);
+    activityTitle = `Installed ${target}`;
+    activityState = 'done';
+  } finally {
+    renderActivityBanner();
+  }
 }
 
 async function doSearch(ev) {
@@ -1638,12 +1680,26 @@ async function doSearch(ev) {
 }
 
 async function installBtn(btn) {
-  await runStream({
-    action: 'install',
-    source: btn.getAttribute('data-src'),
-    target: btn.getAttribute('data-target')
-  });
-  doSearch(null);
+  const src = btn.getAttribute('data-src');
+  const target = btn.getAttribute('data-target');
+  btn.disabled = true;
+  btn.textContent = 'Installing...';
+  activityTitle = `Installing ${target}...`;
+  activityLines = [`Installing ${target} from ${friendlySourceLabel(src)}...`];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await runStream({
+      action: 'install',
+      source: src,
+      target: target
+    });
+    await doSearch(null);
+    activityTitle = `Installed ${target}`;
+    activityState = 'done';
+  } finally {
+    renderActivityBanner();
+  }
 }
 
 async function installAppImageURL(ev) {
@@ -1674,6 +1730,27 @@ async function loadInstalled() {
   }
 }
 
+let proGroupFilter = 'all';
+
+function classifyProGroup(it) {
+  const n = (it.name || '').toLowerCase();
+  if (n.includes('dkms') || n.startsWith('linux-image') || n.startsWith('linux-headers') || n.startsWith('nvidia-') || n.startsWith('broadcom-sta') || n.startsWith('firmware-')) {
+    return 'drivers';
+  }
+  if (it.source === 'flatpak' || it.source === 'snap' || it.source === 'appimage' || it.source === 'custom-repo') {
+    return 'external';
+  }
+  if (it.desktopApp) {
+    return 'apps';
+  }
+  return 'system';
+}
+
+function setProGroup(grp) {
+  proGroupFilter = grp;
+  renderInstalled();
+}
+
 function renderInstalled() {
   const q = (document.getElementById('inst-filter').value || '').trim().toLowerCase();
   const srcFilter = document.getElementById('inst-src').value;
@@ -1699,12 +1776,17 @@ function renderInstalled() {
       const desc = (it.description && !it.description.startsWith('/'))
         ? it.description
         : (it.source === 'appimage' ? 'Portable AppImage application' : 'Installed application');
+      const badgeCls = ['apt','custom-repo','flatpak','snap','appimage'].includes(it.source) ? it.source : 'apt';
       return `
         <div class="app-card">
           <div>
             <div class="app-card-top">
-              <div class="app-card-title">${esc(displayTitle)}${renderVerifiedBadge(it)}</div>
-              <span class="badge">${esc(friendlySourceLabel(it.source))}</span>
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                <img class="app-card-icon" src="/api/icon?name=${encodeURIComponent(it.name)}&source=${encodeURIComponent(it.source)}" alt="" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';">
+                <span class="app-card-fallback" style="display:none;">${esc((displayTitle || '?').slice(0, 1).toUpperCase())}</span>
+                <div class="app-card-title">${esc(displayTitle)}${renderVerifiedBadge(it)}</div>
+              </div>
+              <span class="badge ${esc(badgeCls)}">${esc(friendlySourceLabel(it.source))}</span>
             </div>
             <div class="app-card-desc" style="margin-top:6px;">${esc(desc)}</div>
           </div>
@@ -1729,7 +1811,30 @@ function renderInstalled() {
     `;
     return;
   }
-  const body = filtered.slice(0, 250).map(it => `
+
+  const counts = { apps: 0, external: 0, drivers: 0, system: 0 };
+  for (const it of filtered) counts[classifyProGroup(it)]++;
+
+  const pillDefs = [
+    ['all', `All (${filtered.length})`],
+    ['apps', `Desktop Apps (${counts.apps})`],
+    ['external', `External & Portable (${counts.external})`],
+    ['drivers', `Drivers & Kernel (${counts.drivers})`],
+    ['system', `System & CLI (${counts.system})`]
+  ];
+  const pills = pillDefs.map(([k, lbl]) =>
+    `<button class="btn ${proGroupFilter === k ? 'primary' : ''}" style="padding:4px 11px;font-size:0.79rem;" onclick="setProGroup('${k}')">${esc(lbl)}</button>`
+  ).join('');
+
+  const groupMeta = {
+    apps: ['Desktop Applications', 'GUI packages with visible application launchers'],
+    external: ['Flatpak, Snap, AppImage & Custom Repos', 'Third-party repositories and portable bundles'],
+    drivers: ['Kernel, Firmware & DKMS Drivers', 'Hardware modules and boot/driver packages'],
+    system: ['System & CLI Packages', 'Core utilities, daemons, and background packages']
+  };
+
+  const order = proGroupFilter === 'all' ? ['apps', 'external', 'drivers', 'system'] : [proGroupFilter];
+  const makeRow = it => `
     <tr>
       <td>${renderPkgIdentity(it)}</td>
       <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
@@ -1742,22 +1847,37 @@ function renderInstalled() {
           <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="desktopAppImageBtn(this)">${it.menuAdded ? 'In Menu' : '+ Menu'}</button>
         ` : ''}
         ${it.protected
-          ? '<span class="badge" title="Essential system or driver package">Protected</span>'
+          ? '<span class="badge" title="Essential system, library, or driver package">Protected</span>'
           : `<button class="btn danger" style="padding:3px 8px;font-size:0.77rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="removeBtn(this)">Remove</button>`}
       </div></td>
     </tr>
-  `).join('');
-  outEl.innerHTML = `
-    <div class="card">
-      <div class="card-head">
-        <span>Installed Packages</span>
-        <span class="badge">${filtered.length}${filtered.length > 250 ? ' (showing first 250)' : ''}</span>
+  `;
+
+  let sectionsHtml = '';
+  for (const grp of order) {
+    const rows = filtered.filter(it => classifyProGroup(it) === grp);
+    if (!rows.length) continue;
+    const [gTitle, gSub] = groupMeta[grp];
+    sectionsHtml += `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span>${esc(gTitle)}</span>
+            <span class="muted" style="margin-left:10px;font-size:0.8rem;">${esc(gSub)}</span>
+          </div>
+          <span class="badge">${rows.length}</span>
+        </div>
+        <table>
+          <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Details</th><th></th></tr></thead>
+          <tbody>${rows.slice(0, 200).map(makeRow).join('')}</tbody>
+        </table>
       </div>
-      <table>
-        <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Details</th><th></th></tr></thead>
-        <tbody>${body}</tbody>
-      </table>
-    </div>
+    `;
+  }
+
+  outEl.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">${pills}</div>
+    ${sectionsHtml || '<div class="card"><div class="card-head"><span class="muted">No packages in this group.</span></div></div>'}
   `;
 }
 
@@ -1766,12 +1886,28 @@ async function removeBtn(btn) {
   const target = btn.getAttribute('data-target');
   const label = btn.getAttribute('data-label') || target;
   if (!confirm(`Remove ${label} (${src})?`)) return;
-  await runStream({
-    action: 'remove',
-    source: src,
-    target: target
-  });
-  loadInstalled();
+  btn.disabled = true;
+  btn.textContent = 'Removing...';
+  activityTitle = `Uninstalling ${label}...`;
+  activityLines = [`Removing ${label} (${friendlySourceLabel(src)})...`];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await runStream({
+      action: 'remove',
+      source: src,
+      target: target
+    });
+    await loadInstalled();
+    activityTitle = `Uninstalled ${label}`;
+    activityState = 'done';
+  } catch (e) {
+    activityTitle = `Failed to uninstall ${label}`;
+    activityLines.push(String(e));
+    activityState = 'error';
+  } finally {
+    renderActivityBanner();
+  }
 }
 
 async function consumeSSE(res) {
@@ -1811,7 +1947,10 @@ async function consumeSSE(res) {
   }
 }
 
+let lastStreamHadError = false;
+
 async function runStream(payload) {
+  lastStreamHadError = false;
   setLogBusy(true);
   try {
     const res = await fetch('/api/stream', {
@@ -1820,8 +1959,12 @@ async function runStream(payload) {
       body: JSON.stringify(payload)
     });
     await consumeSSE(res);
+    if (lastStreamHadError) {
+      throw new Error(activityLines[activityLines.length - 1] || 'Command failed');
+    }
   } catch (e) {
     appendLog('Stream error: ' + e);
+    throw e;
   } finally {
     setLogBusy(false);
   }

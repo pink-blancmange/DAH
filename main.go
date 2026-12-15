@@ -62,6 +62,7 @@ type PackageItem struct {
 	MenuAdded   bool   `json:"menuAdded,omitempty"`
 	Installed   bool   `json:"installed,omitempty"`
 	Protected   bool   `json:"protected,omitempty"`
+	DesktopApp  bool   `json:"desktopApp,omitempty"`
 	Verified    bool   `json:"verified,omitempty"`
 	VerifiedBy  string `json:"verifiedBy,omitempty"`
 }
@@ -1434,10 +1435,201 @@ func installedLookup(ctx context.Context) map[string]bool {
 	return inst
 }
 
+func isSettingsLikeName(name string) bool {
+	low := strings.ToLower(strings.TrimSpace(name))
+	for _, suf := range []string{" settings", " preferences", " configuration"} {
+		if strings.HasSuffix(low, suf) {
+			return true
+		}
+	}
+	for _, exact := range []string{"bulk rename", "log out", "run program...", "removable drives and media"} {
+		if low == exact {
+			return true
+		}
+	}
+	return false
+}
+
+func isUserDesktopEntry(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	inDesktopEntry := false
+	isApp := false
+	hasName := false
+	hasExec := false
+	nameVal := ""
+	currentDE := strings.ToLower(strings.TrimSpace(os.Getenv("XDG_CURRENT_DESKTOP")))
+
+	for _, raw := range strings.Split(string(b), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			inDesktopEntry = (line == "[Desktop Entry]")
+			continue
+		}
+		if !inDesktopEntry {
+			continue
+		}
+		low := strings.ToLower(line)
+		switch {
+		case low == "type=application":
+			isApp = true
+		case strings.HasPrefix(line, "Name="):
+			nameVal = strings.TrimSpace(strings.TrimPrefix(line, "Name="))
+			hasName = nameVal != ""
+		case strings.HasPrefix(line, "Exec="):
+			hasExec = strings.TrimSpace(strings.TrimPrefix(line, "Exec=")) != ""
+		case low == "nodisplay=true" || low == "hidden=true" || low == "terminal=true":
+			return false
+		case strings.HasPrefix(line, "OnlyShowIn="):
+			if currentDE != "" {
+				allowed := strings.ToLower(strings.TrimPrefix(line, "OnlyShowIn="))
+				matched := false
+				for _, tok := range strings.Split(allowed, ";") {
+					t := strings.TrimSpace(tok)
+					if t != "" && strings.Contains(currentDE, t) {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					return false
+				}
+			}
+		case strings.HasPrefix(line, "Categories="):
+			cats := ";" + strings.ToLower(strings.TrimPrefix(line, "Categories=")) + ";"
+			for _, skip := range []string{";desktopsettings;", ";hardwaresettings;", ";screensaver;", ";x-xfce-settingsdialog;"} {
+				if strings.Contains(cats, skip) {
+					return false
+				}
+			}
+			if strings.Contains(cats, ";settings;") {
+				keep := false
+				for _, allow := range []string{";packagemanager;", ";filesystem;", ";monitor;", ";security;", ";network;", ";audiovideo;", ";graphics;", ";office;", ";development;", ";game;", ";education;", ";science;"} {
+					if strings.Contains(cats, allow) {
+						keep = true
+						break
+					}
+				}
+				if !keep {
+					return false
+				}
+			}
+		}
+	}
+	if !isApp || !hasName || !hasExec {
+		return false
+	}
+	if isSettingsLikeName(nameVal) {
+		return false
+	}
+	return true
+}
+
+func isLibraryOrSupportPkg(pkg string) bool {
+	p := strings.ToLower(strings.TrimSpace(pkg))
+	if p == "" {
+		return false
+	}
+	if strings.HasPrefix(p, "lib") {
+		return true
+	}
+	for _, suf := range []string{"-common", "-data", "-doc", "-dev", "-dbg", "-l10n", "-i18n", "-bin", "-utils"} {
+		if strings.HasSuffix(p, suf) {
+			return true
+		}
+	}
+	return false
+}
+
+func isProtectedAptPkg(pkg, ess, prio string) bool {
+	p := strings.ToLower(strings.TrimSpace(pkg))
+	if strings.EqualFold(ess, "yes") || prio == "required" || prio == "important" {
+		return true
+	}
+	if isLibraryOrSupportPkg(p) {
+		return true
+	}
+	for _, pre := range []string{
+		"linux-image-", "linux-headers-", "linux-kbuild-",
+		"firmware-", "nvidia-", "broadcom-sta", "xserver-xorg-video-",
+		"systemd", "dbus", "gvfs", "polkit", "policykit", "network-manager",
+		"xfce4-session", "xfce4-panel", "xfce4-settings", "xfwm4", "xfdesktop4",
+	} {
+		if strings.HasPrefix(p, pre) {
+			return true
+		}
+	}
+	switch p {
+	case "apt", "dpkg", "base-files", "base-passwd", "dkms", "dah", "wl", "udev",
+		"intel-microcode", "amd64-microcode", "lightdm", "gdm3", "sddm", "xterm":
+		return true
+	}
+	return false
+}
+
+func detectDesktopAppPackages(ctx context.Context) (map[string]bool, map[string]string) {
+	pkgs := map[string]bool{}
+	bestTitle := map[string]string{}
+	var desktopFiles []string
+	fileNameMap := map[string]string{}
+	fileTitleMap := map[string]string{}
+
+	for _, dir := range []string{"/usr/share/applications", "/usr/local/share/applications"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".desktop") {
+				full := filepath.Join(dir, e.Name())
+				if isUserDesktopEntry(full) {
+					desktopFiles = append(desktopFiles, full)
+					fileNameMap[full] = strings.TrimSuffix(e.Name(), ".desktop")
+					fileTitleMap[full] = parseDesktopName(full)
+				}
+			}
+		}
+	}
+	if len(desktopFiles) == 0 || !hasCmd("dpkg-query") {
+		return pkgs, bestTitle
+	}
+	args := append([]string{"-S"}, desktopFiles...)
+	if out, err := runShort(ctx, 10*time.Second, "dpkg-query", args...); err == nil {
+		for _, line := range strings.Split(out, "\n") {
+			parts := strings.SplitN(line, ":", 2)
+			if len(parts) != 2 {
+				continue
+			}
+			file := strings.TrimSpace(parts[1])
+			stem := fileNameMap[file]
+			title := fileTitleMap[file]
+			for _, p := range strings.Split(parts[0], ",") {
+				clean := strings.TrimSpace(p)
+				if clean == "" || isLibraryOrSupportPkg(clean) {
+					continue
+				}
+				pkgs[clean] = true
+				if title != "" {
+					if bestTitle[clean] == "" || strings.EqualFold(stem, clean) {
+						bestTitle[clean] = title
+					}
+				}
+			}
+		}
+	}
+	return pkgs, bestTitle
+}
+
 func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 	var list []PackageItem
 	var errs []string
 	titleMap := loadAppTitleMap(ctx)
+	desktopPkgs, desktopTitles := detectDesktopAppPackages(ctx)
 
 	if hasCmd("apt-mark") && hasCmd("dpkg-query") {
 		manualOut, _ := runShort(ctx, 15*time.Second, "apt-mark", "showmanual")
@@ -1455,7 +1647,11 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 			var aptRows []PackageItem
 			for _, line := range strings.Split(out, "\n") {
 				cols := strings.Split(line, "\t")
-				if len(cols) < 2 || !manualSet[cols[0]] {
+				if len(cols) < 2 {
+					continue
+				}
+				pkgName := strings.TrimSpace(cols[0])
+				if pkgName == "" || (!manualSet[pkgName] && !desktopPkgs[pkgName]) {
 					continue
 				}
 				ess := ""
@@ -1470,29 +1666,24 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 				if len(cols) > 4 {
 					desc = strings.TrimSpace(cols[4])
 				}
-				isProt := strings.EqualFold(ess, "yes") ||
-					prio == "required" ||
-					prio == "important" ||
-					cols[0] == "dkms" ||
-					strings.HasPrefix(cols[0], "broadcom-sta") ||
-					strings.HasPrefix(cols[0], "facetimehd") ||
-					strings.HasPrefix(cols[0], "nvidia-") ||
-					strings.HasPrefix(cols[0], "firmware-") ||
-					strings.HasPrefix(cols[0], "linux-image-") ||
-					strings.HasPrefix(cols[0], "linux-headers-")
 				aptRows = append(aptRows, PackageItem{
-					Name:        cols[0],
-					Version:     cols[1],
+					Name:        pkgName,
+					Version:     strings.TrimSpace(cols[1]),
 					Source:      "apt",
 					Description: desc,
 					Installed:   true,
-					Protected:   isProt,
+					Protected:   isProtectedAptPkg(pkgName, ess, prio),
+					DesktopApp:  desktopPkgs[pkgName],
 				})
-				manualNames = append(manualNames, cols[0])
+				manualNames = append(manualNames, pkgName)
 			}
 			customMap, _ := aptPolicyDetails(ctx, manualNames)
 			for _, it := range aptRows {
-				it.Title = titleMap[it.Name]
+				if dt := desktopTitles[it.Name]; dt != "" {
+					it.Title = dt
+				} else if tm := titleMap[it.Name]; tm != "" {
+					it.Title = tm
+				}
 				if host, ok := customMap[it.Name]; ok {
 					it.Source = "custom-repo"
 					it.Origin = host
@@ -1530,6 +1721,7 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 					Origin:      origin,
 					Description: title,
 					Installed:   true,
+					DesktopApp:  true,
 				})
 			}
 		}
@@ -1553,6 +1745,7 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 						Description: "Snap package",
 						Installed:   true,
 						Protected:   fields[0] == "core" || fields[0] == "snapd",
+						DesktopApp:  fields[0] != "core" && fields[0] != "snapd",
 					})
 				}
 			}
@@ -2634,8 +2827,9 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 			return
 		}
 
+		waitCh := make(chan error, 1)
 		go func() {
-			_ = cmd.Wait()
+			waitCh <- cmd.Wait()
 			_ = pw.Close()
 		}()
 
@@ -2654,10 +2848,146 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 			}
 		}
 
-		activeJob.finish("Finished.")
+		if werr := <-waitCh; werr != nil {
+			activeJob.finish("ERROR: command failed (" + werr.Error() + ")")
+		} else {
+			activeJob.finish("Finished.")
+		}
 	}()
 
 	return true
+}
+
+func findIconFileByKey(key string) string {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return ""
+	}
+	if filepath.IsAbs(key) {
+		if info, err := os.Stat(key); err == nil && !info.IsDir() {
+			return key
+		}
+		return ""
+	}
+	cleanKey := filepath.Base(key)
+	ext := strings.ToLower(filepath.Ext(cleanKey))
+	stem := cleanKey
+	if ext == ".png" || ext == ".svg" || ext == ".xpm" {
+		stem = strings.TrimSuffix(cleanKey, filepath.Ext(cleanKey))
+	}
+	for _, p := range []string{
+		filepath.Join("/usr/share/pixmaps", cleanKey),
+		filepath.Join("/usr/share/pixmaps", stem+".png"),
+		filepath.Join("/usr/share/pixmaps", stem+".svg"),
+	} {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	bestPath := ""
+	bestScore := -1
+	for _, root := range []string{"/usr/share/icons/hicolor", "/usr/share/icons/Adwaita", "/usr/share/icons"} {
+		if _, err := os.Stat(root); err != nil {
+			continue
+		}
+		_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			fName := d.Name()
+			fExt := strings.ToLower(filepath.Ext(fName))
+			if fExt != ".png" && fExt != ".svg" {
+				return nil
+			}
+			if strings.TrimSuffix(fName, filepath.Ext(fName)) != stem {
+				return nil
+			}
+			score := 0
+			if fExt == ".svg" || strings.Contains(p, "/scalable/") {
+				score += 100000
+			} else if info, ierr := d.Info(); ierr == nil {
+				score += int(info.Size())
+			}
+			if strings.Contains(p, "/apps/") {
+				score += 25000
+			}
+			if score > bestScore {
+				bestScore = score
+				bestPath = p
+			}
+			return nil
+		})
+		if bestPath != "" {
+			return bestPath
+		}
+	}
+	return ""
+}
+
+func resolveAppIconPath(name, source string) string {
+	base := filepath.Base(strings.TrimSpace(name))
+	if base == "" || base == "." || base == "/" {
+		return ""
+	}
+	if source == "appimage" {
+		meta := loadAppImageMeta()
+		if entry, ok := meta[base]; ok && entry.IconPath != "" {
+			absIcons, _ := filepath.Abs(appImageIconsDir())
+			absIcon, _ := filepath.Abs(entry.IconPath)
+			if strings.HasPrefix(absIcon, absIcons+string(os.PathSeparator)) {
+				if info, err := os.Stat(absIcon); err == nil && !info.IsDir() {
+					return absIcon
+				}
+			}
+		}
+	}
+	for _, dir := range []string{"/usr/share/applications", "/usr/local/share/applications", "/var/lib/snapd/desktop/applications"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".desktop") {
+				continue
+			}
+			full := filepath.Join(dir, e.Name())
+			_, iconKey := parseDesktopFields(full)
+			if iconKey == "" {
+				continue
+			}
+			lowBase := strings.ToLower(strings.TrimSuffix(e.Name(), ".desktop"))
+			lowName := strings.ToLower(base)
+			if lowBase == lowName || strings.HasPrefix(lowBase, lowName+"-") || strings.Contains(lowBase, lowName) {
+				if found := findIconFileByKey(iconKey); found != "" {
+					return found
+				}
+			}
+		}
+	}
+	return findIconFileByKey(base)
+}
+
+func serveIconHandler(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	source := r.URL.Query().Get("source")
+	iconPath := resolveAppIconPath(name, source)
+	if iconPath == "" {
+		http.NotFound(w, r)
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(iconPath))
+	switch ext {
+	case ".svg":
+		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+	case ".png":
+		w.Header().Set("Content-Type", "image/png")
+	case ".xpm":
+		w.Header().Set("Content-Type", "image/x-xpixmap")
+	default:
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeFile(w, r, iconPath)
 }
 
 func main() {
@@ -2687,6 +3017,8 @@ func main() {
 			defaultSimple = true
 		}
 	}
+
+	mux.HandleFunc("/api/icon", serveIconHandler)
 
 	mux.HandleFunc("/api/mode", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
