@@ -20,20 +20,7 @@ cd dah
 
 `install.sh` automatically installs `golang-go` if missing, builds `~/.local/bin/dah`, sets up the desktop launcher and `dah.service`, and offers to configure `/etc/sudoers.d/dah` for passwordless package actions.
 
-## Option 2: Refurb / Everyday Setup (`DAH_SIMPLE=1`)
-
-For refurbished Macs and PCs where you want a clean, app-focused interface ("Software & Updates") with automatic DKMS driver protection and GRUB fallback configured out of the box:
-
-```bash
-git clone https://github.com/pink-blancmange/dah.git
-cd dah
-./refurb-prep.sh
-```
-
-- Opens in **Simple Mode** by default at `http://127.0.0.1:8750` (hiding raw logs and kernel internals behind a clean **Update Everything Safely** workflow).
-- Switch to the full **Workbench Pro View** anytime via the header `[ Pro | Simple ]` switch or by opening `http://127.0.0.1:8750/?pro=1`.
-
-## Option 3: Prebuilt Binary (No Go Required)
+## Option 2: Prebuilt Binary (No Go Required)
 
 Download `dah-linux-amd64` (or `dah-linux-arm64`) from the [GitHub Releases](https://github.com/pink-blancmange/dah/releases) page and set up the user service:
 
