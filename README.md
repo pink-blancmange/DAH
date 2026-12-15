@@ -3,7 +3,7 @@
 A lightweight, single-binary local web dashboard for managing all software sources on Debian from one browser tab:
 
 <img width="1155" height="856" alt="image" src="https://github.com/user-attachments/assets/d2442cfa-a97e-4da8-aca1-0f71befbf13c" />
-</br>
+
 - **Debian Official Repos (`apt`)**
 - **Custom Third-Party APT Repos** (automatically detected via `apt-cache policy`)
 - **Flatpak (Flathub)** (including one-click Flatpak + Flathub bootstrap)
