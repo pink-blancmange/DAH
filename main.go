@@ -1588,17 +1588,20 @@ type featuredCacheEntry struct {
 }
 
 var (
-	featuredCacheMu sync.RWMutex
-	featuredFeeds   = map[string]featuredCacheEntry{}
+	featuredCacheMu   sync.RWMutex
+	featuredFeeds     = map[string]featuredCacheEntry{}
+	debianFeedOffset  int
 )
 
-func fetchFlathubCollection(ctx context.Context, collection string, limit int) []PackageItem {
+func fetchFlathubCollection(ctx context.Context, collection string, limit int, forceRefresh bool) []PackageItem {
 	featuredCacheMu.RLock()
-	if ent, ok := featuredFeeds[collection]; ok && len(ent.items) > 0 && time.Since(ent.fetchedAt) < 30*time.Minute {
+	if !forceRefresh {
+		if ent, ok := featuredFeeds[collection]; ok && len(ent.items) > 0 && time.Since(ent.fetchedAt) < 30*time.Minute {
 		cached := make([]PackageItem, len(ent.items))
 		copy(cached, ent.items)
-		featuredCacheMu.RUnlock()
-		return cached
+			featuredCacheMu.RUnlock()
+			return cached
+		}
 	}
 	featuredCacheMu.RUnlock()
 
@@ -1669,60 +1672,105 @@ func fetchFlathubCollection(ctx context.Context, collection string, limit int) [
 	return out
 }
 
-func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool) []PackageItem {
+func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool, forceRefresh bool) []PackageItem {
 	if !hasCmd("apt-cache") {
 		return nil
 	}
-	// Query local APT cache dynamically using debtags (Tag: role::program) so zero package names are hardcoded
-	out, err := runShort(ctx, 10*time.Second, "apt-cache", "search", "Tag: role::program")
-	if err != nil || strings.TrimSpace(out) == "" {
-		return nil
-	}
+	// Build candidate pool dynamically from local AppStream desktop metadata (titleMap) + apt-cache search
 	titleMap := loadAppTitleMap(ctx)
-	var candidates []PackageItem
 	var names []string
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	seen := map[string]bool{}
+
+	// 1. Pull real desktop applications advertised by configured Debian & custom APT repos (via AppStream)
+	for k, title := range titleMap {
+		if strings.Contains(k, ":") || title == "" {
 			continue
 		}
-		parts := strings.SplitN(line, " - ", 2)
-		name := strings.TrimSpace(parts[0])
-		desc := ""
-		if len(parts) > 1 {
-			desc = strings.TrimSpace(parts[1])
-		}
-		if name == "" || instSet["apt:"+name] || strings.HasPrefix(name, "lib") || strings.HasSuffix(name, "-common") || strings.HasSuffix(name, "-data") {
+		if instSet["apt:"+k] || instSet["custom-repo:"+k] || seen[k] {
 			continue
 		}
-		// Prefer user-facing programs that have a localized title or clear description
-		if titleMap[name] == "" && len(candidates) >= 12 {
+		if strings.HasPrefix(k, "lib") || strings.HasSuffix(k, "-common") || strings.HasSuffix(k, "-data") || strings.HasSuffix(k, "-dev") {
 			continue
 		}
-		candidates = append(candidates, PackageItem{
-			Name:        name,
-			Title:       titleMap[name],
-			Source:      "apt",
-			Origin:      "debian",
-			Description: desc,
-		})
-		names = append(names, name)
-		if len(candidates) >= 15 {
-			break
+		seen[k] = true
+		names = append(names, k)
+	}
+	sort.Strings(names)
+
+	// Rotate daily by default, and advance immediately whenever the user clicks Refresh Feeds
+	if len(names) > 18 {
+		featuredCacheMu.Lock()
+		if forceRefresh {
+			debianFeedOffset += 12
+		}
+		step := debianFeedOffset
+		featuredCacheMu.Unlock()
+		offset := ((time.Now().YearDay() * 7) + step) % len(names)
+		names = append(names[offset:], names[:offset]...)
+		names = names[:18]
+	}
+
+	// 2. Fallback to live apt-cache search if AppStream metadata isn't populated on this host
+	if len(names) == 0 {
+		out, err := runShort(ctx, 10*time.Second, "apt-cache", "search", "--names-only", "^(g|k|x|xfce4|mate|gnome)-[a-z0-9-]+$")
+		if err == nil {
+			for _, line := range strings.Split(out, "\n") {
+				parts := strings.SplitN(strings.TrimSpace(line), " - ", 2)
+				name := strings.TrimSpace(parts[0])
+				if name == "" || instSet["apt:"+name] || seen[name] || strings.HasPrefix(name, "lib") || strings.HasSuffix(name, "-dev") || strings.HasSuffix(name, "-common") || strings.HasSuffix(name, "-data") || strings.HasSuffix(name, "-doc") {
+					continue
+				}
+				seen[name] = true
+				names = append(names, name)
+				if len(names) >= 18 {
+					break
+				}
+			}
 		}
 	}
-	if len(candidates) == 0 {
+
+	if len(names) == 0 {
 		return nil
 	}
+
+	// Fetch live descriptions via apt-cache show
+	descMap := map[string]string{}
+	showArgs := append([]string{"show"}, names...)
+	if showOut, err := runShort(ctx, 10*time.Second, "apt-cache", showArgs...); err == nil {
+		var curPkg string
+		for _, line := range strings.Split(showOut, "\n") {
+			if strings.HasPrefix(line, "Package:") {
+				curPkg = strings.TrimSpace(strings.TrimPrefix(line, "Package:"))
+			} else if strings.HasPrefix(line, "Description:") || strings.HasPrefix(line, "Description-en:") {
+				if curPkg != "" && descMap[curPkg] == "" {
+					idx := strings.Index(line, ":")
+					descMap[curPkg] = strings.TrimSpace(line[idx+1:])
+				}
+			}
+		}
+	}
+
 	customMap, verMap := aptPolicyDetails(ctx, names)
 	var outList []PackageItem
-	for _, it := range candidates {
-		it.Version = verMap[it.Name]
-		if host, ok := customMap[it.Name]; ok {
-			it.Source = "custom-repo"
-			it.Origin = host
+	for _, name := range names {
+		ver := verMap[name]
+		if ver == "" {
+			continue
 		}
-		outList = append(outList, it)
+		srcType := "apt"
+		origin := "debian"
+		if host, ok := customMap[name]; ok {
+			srcType = "custom-repo"
+			origin = host
+		}
+		outList = append(outList, PackageItem{
+			Name:        name,
+			Title:       titleMap[name],
+			Version:     ver,
+			Source:      srcType,
+			Origin:      origin,
+			Description: descMap[name],
+		})
 		if len(outList) >= 12 {
 			break
 		}
@@ -1779,7 +1827,7 @@ func fetchLiveSnapFeatured(ctx context.Context, instSet map[string]bool) []Packa
 	return outList
 }
 
-func buildFeaturedStore(ctx context.Context) FeaturedResponse {
+func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse {
 	instSet := installedLookup(ctx)
 	hasFlatpak := hasCmd("flatpak")
 
@@ -1787,7 +1835,7 @@ func buildFeaturedStore(ctx context.Context) FeaturedResponse {
 	seenIDs := map[string]bool{}
 
 	if hasFlatpak {
-		trendingRaw := fetchFlathubCollection(ctx, "trending", 24)
+		trendingRaw := fetchFlathubCollection(ctx, "trending", 24, forceRefresh)
 		var trending []PackageItem
 		for _, it := range trendingRaw {
 			if instSet["flatpak:"+it.Name] || seenIDs[it.Name] {
@@ -1808,7 +1856,7 @@ func buildFeaturedStore(ctx context.Context) FeaturedResponse {
 			})
 		}
 
-		recentRaw := fetchFlathubCollection(ctx, "recently-updated", 24)
+		recentRaw := fetchFlathubCollection(ctx, "recently-updated", 24, forceRefresh)
 		var recent []PackageItem
 		for _, it := range recentRaw {
 			if instSet["flatpak:"+it.Name] || seenIDs[it.Name] {
@@ -1830,11 +1878,11 @@ func buildFeaturedStore(ctx context.Context) FeaturedResponse {
 		}
 	}
 
-	if debItems := fetchLiveDebianPrograms(ctx, instSet); len(debItems) > 0 {
+	if debItems := fetchLiveDebianPrograms(ctx, instSet, forceRefresh); len(debItems) > 0 {
 		sections = append(sections, FeaturedSection{
 			ID:       "debian-programs",
 			Title:    "Debian Repository Programs",
-			Subtitle: "Live from local APT debtags (role::program) · uninstalled only",
+			Subtitle: "Live from your configured Debian & custom APT repositories · uninstalled only",
 			Items:    debItems,
 		})
 	}
@@ -2667,9 +2715,10 @@ func main() {
 	})
 
 	mux.HandleFunc("/api/featured", func(w http.ResponseWriter, r *http.Request) {
+		force := r.URL.Query().Get("refresh") == "1"
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
-		writeJSON(w, http.StatusOK, buildFeaturedStore(ctx))
+		writeJSON(w, http.StatusOK, buildFeaturedStore(ctx, force))
 	})
 
 	mux.HandleFunc("/api/search", func(w http.ResponseWriter, r *http.Request) {

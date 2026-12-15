@@ -1065,7 +1065,7 @@ async function loadFeaturedStore(force = false) {
   }
   outEl.innerHTML = '<div class="card"><div class="card-head">Loading curated recommendations &amp; trending apps...</div></div>';
   try {
-    const res = await fetch('/api/featured');
+    const res = await fetch(force ? '/api/featured?refresh=1' : '/api/featured');
     const data = await res.json();
     featuredCache = data;
     renderFeaturedStore(data);
