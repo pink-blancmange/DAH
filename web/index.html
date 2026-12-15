@@ -600,6 +600,10 @@ function switchTab(tab) {
   }
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (tab === 'updates') loadUpdates(false);
+  if (tab === 'store') {
+    const q = document.getElementById('search-q').value.trim();
+    if (!q) loadFeaturedStore();
+  }
   if (tab === 'installed') loadInstalled();
   if (tab === 'kernel') pollKernel(true);
 }
@@ -1037,6 +1041,105 @@ async function desktopAppImageBtn(btn) {
   if (document.getElementById('view-installed').style.display !== 'none') loadInstalled();
 }
 
+let featuredCache = null;
+let activeFeaturedTab = 'all';
+
+function quickSearchTopic(topic) {
+  const inp = document.getElementById('search-q');
+  inp.value = topic;
+  doSearch(null);
+}
+
+function setFeaturedSection(secId) {
+  activeFeaturedTab = secId;
+  if (featuredCache) renderFeaturedStore(featuredCache);
+}
+
+async function loadFeaturedStore(force = false) {
+  const errEl = document.getElementById('store-err');
+  const outEl = document.getElementById('store-results');
+  errEl.textContent = '';
+  if (featuredCache && !force) {
+    renderFeaturedStore(featuredCache);
+    return;
+  }
+  outEl.innerHTML = '<div class="card"><div class="card-head">Loading curated recommendations &amp; trending apps...</div></div>';
+  try {
+    const res = await fetch('/api/featured');
+    const data = await res.json();
+    featuredCache = data;
+    renderFeaturedStore(data);
+  } catch (e) {
+    outEl.innerHTML = '';
+    errEl.textContent = 'Failed to load curated store: ' + e;
+  }
+}
+
+function renderFeaturedStore(data) {
+  const outEl = document.getElementById('store-results');
+  const sections = data.sections || [];
+  if (!sections.length) {
+    outEl.innerHTML = '<div class="card"><div class="card-head"><span class="muted">No live upstream feeds available. Use the search bar above to query packages.</span></div></div>';
+    return;
+  }
+
+  const pills = [
+    `<button class="btn ${activeFeaturedTab === 'all' ? 'primary' : ''}" style="padding:4px 11px;font-size:0.8rem;" onclick="setFeaturedSection('all')">All Feeds</button>`,
+    ...sections.map(s => `<button class="btn ${activeFeaturedTab === s.id ? 'primary' : ''}" style="padding:4px 11px;font-size:0.8rem;" onclick="setFeaturedSection('${esc(s.id)}')">${esc(s.title)}</button>`)
+  ].join('');
+
+  const visibleSections = activeFeaturedTab === 'all'
+    ? sections
+    : sections.filter(s => s.id === activeFeaturedTab);
+
+  const cards = visibleSections.map(sec => {
+    const rows = (sec.items || []).map(it => `
+      <tr>
+        <td>${renderPkgIdentity(it)}</td>
+        <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
+        <td>${it.version ? `<code>${esc(it.version)}</code>` : '<span class="muted">-</span>'}</td>
+        <td class="muted">${esc(it.description)}</td>
+        <td style="text-align:right;white-space:nowrap;">${it.installed
+          ? '<span class="badge ok">Installed</span>'
+          : `<button class="btn primary" style="padding:4px 11px;font-size:0.8rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installFeaturedBtn(this)">Install</button>`}</td>
+      </tr>
+    `).join('');
+    return `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span>${esc(sec.title)}</span>
+            ${sec.subtitle ? `<span class="muted" style="margin-left:10px;font-size:0.8rem;">${esc(sec.subtitle)}</span>` : ''}
+          </div>
+          <span class="badge">${(sec.items || []).length}</span>
+        </div>
+        <table>
+          <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Description</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }).join('');
+
+  outEl.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${pills}</div>
+      <button class="btn" style="padding:4px 11px;font-size:0.8rem;" onclick="featuredCache=null; loadFeaturedStore(true);">Refresh Feeds</button>
+    </div>
+    ${cards}
+  `;
+}
+
+async function installFeaturedBtn(btn) {
+  await runStream({
+    action: 'install',
+    source: btn.getAttribute('data-src'),
+    target: btn.getAttribute('data-target')
+  });
+  featuredCache = null;
+  loadFeaturedStore(true);
+}
+
 async function doSearch(ev) {
   if (ev) ev.preventDefault();
   const q = document.getElementById('search-q').value.trim();
@@ -1045,7 +1148,7 @@ async function doSearch(ev) {
   const outEl = document.getElementById('store-results');
   errEl.textContent = '';
   if (!q) {
-    outEl.innerHTML = '';
+    loadFeaturedStore();
     return;
   }
   outEl.innerHTML = '<div class="card"><div class="card-head">Searching...</div></div>';
@@ -1073,7 +1176,13 @@ async function doSearch(ev) {
     `).join('');
     outEl.innerHTML = `
       <div class="card">
-        <div class="card-head"><span>Search Results</span><span class="badge">${items.length}</span></div>
+        <div class="card-head">
+          <span>Search Results for "${esc(q)}"</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="badge">${items.length}</span>
+            <button class="btn" style="padding:3px 9px;font-size:0.78rem;" onclick="document.getElementById('search-q').value=''; loadFeaturedStore();">Back to Feeds</button>
+          </div>
+        </div>
         <table>
           <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Description</th><th></th></tr></thead>
           <tbody>${body}</tbody>

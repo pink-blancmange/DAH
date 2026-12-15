@@ -1570,6 +1570,289 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 	return list, errs
 }
 
+
+type FeaturedSection struct {
+	ID       string        `json:"id"`
+	Title    string        `json:"title"`
+	Subtitle string        `json:"subtitle"`
+	Items    []PackageItem `json:"items"`
+}
+
+type FeaturedResponse struct {
+	Sections []FeaturedSection `json:"sections"`
+}
+
+type featuredCacheEntry struct {
+	items     []PackageItem
+	fetchedAt time.Time
+}
+
+var (
+	featuredCacheMu sync.RWMutex
+	featuredFeeds   = map[string]featuredCacheEntry{}
+)
+
+func fetchFlathubCollection(ctx context.Context, collection string, limit int) []PackageItem {
+	featuredCacheMu.RLock()
+	if ent, ok := featuredFeeds[collection]; ok && len(ent.items) > 0 && time.Since(ent.fetchedAt) < 30*time.Minute {
+		cached := make([]PackageItem, len(ent.items))
+		copy(cached, ent.items)
+		featuredCacheMu.RUnlock()
+		return cached
+	}
+	featuredCacheMu.RUnlock()
+
+	apiURL := fmt.Sprintf("https://flathub.org/api/v2/collection/%s?page=1&per_page=%d", collection, limit)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", "DAH-DebianAppHub/0.1")
+	client := &http.Client{Timeout: 8 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+
+	var parsed struct {
+		Hits []struct {
+			AppID                string `json:"app_id"`
+			Name                 string `json:"name"`
+			Summary              string `json:"summary"`
+			VerificationVerified bool   `json:"verification_verified"`
+			VerificationWebsite  string `json:"verification_website"`
+			VerificationLogin    string `json:"verification_login_name"`
+			VerificationProvider string `json:"verification_login_provider"`
+		} `json:"hits"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil
+	}
+
+	var out []PackageItem
+	for _, h := range parsed.Hits {
+		if h.AppID == "" {
+			continue
+		}
+		vBy := ""
+		if h.VerificationVerified {
+			switch {
+			case h.VerificationWebsite != "":
+				vBy = "Verified by website (" + h.VerificationWebsite + ")"
+			case h.VerificationLogin != "" && h.VerificationProvider != "":
+				vBy = "Verified via " + h.VerificationProvider + " (" + h.VerificationLogin + ")"
+			case h.VerificationLogin != "":
+				vBy = "Verified publisher (" + h.VerificationLogin + ")"
+			default:
+				vBy = "Verified on Flathub"
+			}
+		}
+		out = append(out, PackageItem{
+			Name:        h.AppID,
+			Title:       h.Name,
+			Source:      "flatpak",
+			Origin:      "flathub",
+			Description: h.Summary,
+			Verified:    h.VerificationVerified,
+			VerifiedBy:  vBy,
+		})
+	}
+	if len(out) > 0 {
+		featuredCacheMu.Lock()
+		featuredFeeds[collection] = featuredCacheEntry{items: out, fetchedAt: time.Now()}
+		featuredCacheMu.Unlock()
+	}
+	return out
+}
+
+func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool) []PackageItem {
+	if !hasCmd("apt-cache") {
+		return nil
+	}
+	// Query local APT cache dynamically using debtags (Tag: role::program) so zero package names are hardcoded
+	out, err := runShort(ctx, 10*time.Second, "apt-cache", "search", "Tag: role::program")
+	if err != nil || strings.TrimSpace(out) == "" {
+		return nil
+	}
+	titleMap := loadAppTitleMap(ctx)
+	var candidates []PackageItem
+	var names []string
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, " - ", 2)
+		name := strings.TrimSpace(parts[0])
+		desc := ""
+		if len(parts) > 1 {
+			desc = strings.TrimSpace(parts[1])
+		}
+		if name == "" || instSet["apt:"+name] || strings.HasPrefix(name, "lib") || strings.HasSuffix(name, "-common") || strings.HasSuffix(name, "-data") {
+			continue
+		}
+		// Prefer user-facing programs that have a localized title or clear description
+		if titleMap[name] == "" && len(candidates) >= 12 {
+			continue
+		}
+		candidates = append(candidates, PackageItem{
+			Name:        name,
+			Title:       titleMap[name],
+			Source:      "apt",
+			Origin:      "debian",
+			Description: desc,
+		})
+		names = append(names, name)
+		if len(candidates) >= 15 {
+			break
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	customMap, verMap := aptPolicyDetails(ctx, names)
+	var outList []PackageItem
+	for _, it := range candidates {
+		it.Version = verMap[it.Name]
+		if host, ok := customMap[it.Name]; ok {
+			it.Source = "custom-repo"
+			it.Origin = host
+		}
+		outList = append(outList, it)
+		if len(outList) >= 12 {
+			break
+		}
+	}
+	return outList
+}
+
+func fetchLiveSnapFeatured(ctx context.Context, instSet map[string]bool) []PackageItem {
+	if !hasCmd("snap") {
+		return nil
+	}
+	out, err := runShort(ctx, 10*time.Second, "snap", "find", "--section=featured")
+	if err != nil || strings.TrimSpace(out) == "" {
+		return nil
+	}
+	var outList []PackageItem
+	for i, line := range strings.Split(out, "\n") {
+		if i == 0 || strings.TrimSpace(line) == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		name := fields[0]
+		if instSet["snap:"+name] {
+			continue
+		}
+		pub := fields[2]
+		isVer := false
+		vBy := ""
+		if strings.HasSuffix(pub, "✓") || strings.HasSuffix(pub, "**") {
+			isVer = true
+			cleanPub := strings.TrimRight(pub, "✓*")
+			vBy = "Verified publisher (" + cleanPub + ")"
+		}
+		descParts := fields[4:]
+		if len(descParts) > 1 && (descParts[0] == "-" || descParts[0] == "classic" || descParts[0] == "devmode") {
+			descParts = descParts[1:]
+		}
+		outList = append(outList, PackageItem{
+			Name:        name,
+			Version:     fields[1],
+			Source:      "snap",
+			Origin:      "snapcraft",
+			Description: strings.Join(descParts, " "),
+			Verified:    isVer,
+			VerifiedBy:  vBy,
+		})
+		if len(outList) >= 10 {
+			break
+		}
+	}
+	return outList
+}
+
+func buildFeaturedStore(ctx context.Context) FeaturedResponse {
+	instSet := installedLookup(ctx)
+	hasFlatpak := hasCmd("flatpak")
+
+	var sections []FeaturedSection
+	seenIDs := map[string]bool{}
+
+	if hasFlatpak {
+		trendingRaw := fetchFlathubCollection(ctx, "trending", 24)
+		var trending []PackageItem
+		for _, it := range trendingRaw {
+			if instSet["flatpak:"+it.Name] || seenIDs[it.Name] {
+				continue
+			}
+			seenIDs[it.Name] = true
+			trending = append(trending, it)
+			if len(trending) >= 12 {
+				break
+			}
+		}
+		if len(trending) > 0 {
+			sections = append(sections, FeaturedSection{
+				ID:       "flathub-trending",
+				Title:    "Trending on Flathub",
+				Subtitle: "Live upstream trending feed · already-installed apps hidden",
+				Items:    trending,
+			})
+		}
+
+		recentRaw := fetchFlathubCollection(ctx, "recently-updated", 24)
+		var recent []PackageItem
+		for _, it := range recentRaw {
+			if instSet["flatpak:"+it.Name] || seenIDs[it.Name] {
+				continue
+			}
+			seenIDs[it.Name] = true
+			recent = append(recent, it)
+			if len(recent) >= 12 {
+				break
+			}
+		}
+		if len(recent) > 0 {
+			sections = append(sections, FeaturedSection{
+				ID:       "flathub-updated",
+				Title:    "Recently Updated on Flathub",
+				Subtitle: "Live upstream release feed · already-installed apps hidden",
+				Items:    recent,
+			})
+		}
+	}
+
+	if debItems := fetchLiveDebianPrograms(ctx, instSet); len(debItems) > 0 {
+		sections = append(sections, FeaturedSection{
+			ID:       "debian-programs",
+			Title:    "Debian Repository Programs",
+			Subtitle: "Live from local APT debtags (role::program) · uninstalled only",
+			Items:    debItems,
+		})
+	}
+
+	if snapItems := fetchLiveSnapFeatured(ctx, instSet); len(snapItems) > 0 {
+		sections = append(sections, FeaturedSection{
+			ID:       "snap-featured",
+			Title:    "Featured on Snapcraft",
+			Subtitle: "Live snap find --section=featured · uninstalled only",
+			Items:    snapItems,
+		})
+	}
+
+	return FeaturedResponse{
+		Sections: sections,
+	}
+}
+
 func searchPackages(ctx context.Context, query, source string) ([]PackageItem, []string) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -2381,6 +2664,12 @@ func main() {
 			"items":  items,
 			"errors": errs,
 		})
+	})
+
+	mux.HandleFunc("/api/featured", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		writeJSON(w, http.StatusOK, buildFeaturedStore(ctx))
 	})
 
 	mux.HandleFunc("/api/search", func(w http.ResponseWriter, r *http.Request) {
