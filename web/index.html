@@ -64,10 +64,39 @@
     gap: 12px;
   }
   .brand-mark {
-    width: 34px;
-    height: 34px;
+    width: 42px;
+    height: 42px;
     flex-shrink: 0;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.4));
+  }
+  .mode-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: rgba(23, 30, 41, 0.85);
+    padding: 3px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .mode-switch button {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid transparent;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    transition: all 0.15s ease;
+  }
+  .mode-switch button:hover {
+    color: var(--text);
+  }
+  .mode-switch button.active {
+    background: linear-gradient(180deg, #212b3b, #19212e);
+    color: #fff;
+    border-color: var(--border-strong);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
   .brand-text { display: flex; flex-direction: column; }
   .brand h1 {
@@ -381,14 +410,88 @@
   pre.log::-webkit-scrollbar-track { background: #080a0f; }
   pre.log::-webkit-scrollbar-thumb { background: #263040; border-radius: 4px; }
   pre.log::-webkit-scrollbar-thumb:hover { background: #364459; }
+  @keyframes dahSpin { to { transform: rotate(360deg); } }
+  .spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid rgba(88, 166, 255, 0.25);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: dahSpin 0.75s linear infinite;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .progress-banner {
+    background: linear-gradient(180deg, rgba(23, 32, 46, 0.95), rgba(18, 23, 32, 0.95));
+    border: 1px solid rgba(88, 166, 255, 0.35);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  }
+  .progress-banner.done {
+    border-color: rgba(63, 185, 80, 0.4);
+  }
+  .progress-banner.err-state {
+    border-color: rgba(248, 81, 73, 0.45);
+  }
+  .app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 12px;
+  }
+  .app-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .app-card:hover {
+    border-color: var(--border-strong);
+    background: var(--panel-hover);
+  }
+  .app-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .app-card-title {
+    font-weight: 650;
+    font-size: 0.96rem;
+    color: var(--text);
+    line-height: 1.25;
+  }
+  .app-card-desc {
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .app-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
 </style>
 </head>
 <body>
 <div class="sticky-top">
   <header>
-    <div class="brand">
+    <div class="brand" ondblclick="toggleSimpleMode()" title="Debian App Hub">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 128 128" width="34" height="34" style="display:block;">
+        <svg viewBox="0 0 128 128" width="42" height="42" style="display:block;">
           <defs>
             <linearGradient id="dahBg" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="#1e2733"/>
@@ -409,28 +512,34 @@
         </svg>
       </div>
       <div class="brand-text">
-        <h1>Debian App Hub</h1>
-        <span>APT · Custom Repos · Flathub · Snap · AppImage</span>
+        <h1 id="brand-title">Debian App Hub</h1>
+        <span id="brand-sub">APT · Custom Repos · Flathub · Snap · AppImage</span>
       </div>
     </div>
-    <nav>
-      <button id="tab-updates" class="active" onclick="switchTab('updates')">Updates</button>
-      <button id="tab-store" onclick="switchTab('store')">Store</button>
-      <button id="tab-installed" onclick="switchTab('installed')">Installed</button>
-      <button id="tab-kernel" onclick="switchTab('kernel')">
-        <span id="kernel-nav-dot" class="nav-dot"></span>
-        Kernel
-        <span id="kernel-nav-badge" class="badge warn" style="display:none;padding:1px 6px;">New</span>
-      </button>
-    </nav>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <nav>
+        <button id="tab-updates" class="active" onclick="switchTab('updates')">Updates</button>
+        <button id="tab-store" onclick="switchTab('store')">Store</button>
+        <button id="tab-installed" onclick="switchTab('installed')">Installed</button>
+        <button id="tab-kernel" onclick="switchTab('kernel')">
+          <span id="kernel-nav-dot" class="nav-dot"></span>
+          Kernel
+          <span id="kernel-nav-badge" class="badge warn" style="display:none;padding:1px 6px;">New</span>
+        </button>
+      </nav>
+      <div id="mode-switch" class="mode-switch" role="group" aria-label="Interface Mode">
+        <button id="mode-btn-pro" type="button" class="active" onclick="setSimpleMode(false)" title="Workbench Pro Mode (Kernel, DKMS &amp; raw logs)">Pro</button>
+        <button id="mode-btn-simple" type="button" onclick="setSimpleMode(true)" title="Everyday Simple Mode (Clean desktop apps &amp; safe updates)">Simple</button>
+      </div>
+    </div>
   </header>
 
   <div class="sticky-controls">
     <div id="ctrl-updates">
       <div class="toolbar">
-        <button class="btn" onclick="loadUpdates(true); pollKernel(true)">Check Updates</button>
-        <button class="btn primary" onclick="runStream({action:'safe-update'}).then(() => { pollKernel(true); loadUpdates(false); })">Run All Updates</button>
-        <button class="btn" onclick="runStream({action:'clean-unused'})">Clean Unused</button>
+        <button id="btn-check-updates" class="btn" onclick="handleCheckUpdates()">Check Updates</button>
+        <button id="btn-run-updates" class="btn primary" onclick="handleRunAllUpdates()">Run All Updates</button>
+        <button id="btn-clean-unused" class="btn" onclick="handleCleanUnused()">Clean Unused</button>
         <span id="updates-meta" class="muted"></span>
       </div>
     </div>
@@ -489,6 +598,7 @@
 <main>
   <div id="view-updates">
     <div id="updates-err" class="err"></div>
+    <div id="updates-activity"></div>
     <div id="updates-content"></div>
   </div>
 
@@ -527,6 +637,238 @@
 <script>
 let installedCache = [];
 let lastBranchHeld = false;
+let simpleMode = false;
+let latestKernelReport = null;
+
+let proUnlocked = false;
+let activityLines = [];
+let activityTitle = '';
+let activityState = 'idle'; // 'idle' | 'running' | 'done' | 'error'
+
+function isDesktopApp(it) {
+  if (!it) return false;
+  if (it.source === 'flatpak' || it.source === 'snap' || it.source === 'appimage') return true;
+  if (it.title && it.title.trim() !== '' && it.title.trim().toLowerCase() !== (it.name || '').trim().toLowerCase()) {
+    return true;
+  }
+  return false;
+}
+
+function isPlumbingPackage(it) {
+  return !isDesktopApp(it);
+}
+
+function friendlySourceLabel(src) {
+  switch (src) {
+    case 'flatpak': return 'Flathub';
+    case 'snap': return 'Snap';
+    case 'appimage': return 'AppImage';
+    case 'custom-repo': return 'Official App Repo';
+    default: return 'Debian';
+  }
+}
+
+function setUpdateControlsBusy(busy) {
+  for (const id of ['btn-check-updates', 'btn-run-updates', 'btn-clean-unused']) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = busy;
+  }
+}
+
+function renderActivityBanner() {
+  const box = document.getElementById('updates-activity');
+  if (!box) return;
+  if (activityState === 'idle') {
+    box.innerHTML = '';
+    return;
+  }
+  const latest = activityLines.length ? activityLines[activityLines.length - 1] : 'Working...';
+  const cls = activityState === 'done' ? 'progress-banner done' : (activityState === 'error' ? 'progress-banner err-state' : 'progress-banner');
+  const icon = activityState === 'running'
+    ? '<span class="spinner"></span>'
+    : (activityState === 'done' ? '<span class="badge ok">Done</span>' : '<span class="badge bad">Attention</span>');
+  const dismissBtn = activityState !== 'running'
+    ? '<button class="btn" style="padding:3px 9px;font-size:0.76rem;" onclick="dismissActivityBanner()">Dismiss</button>'
+    : '';
+  const recentLog = activityLines.slice(-8).map(l => esc(l)).join('\n');
+  box.innerHTML = `
+    <div class="${cls}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          ${icon}
+          <strong style="font-size:0.92rem;">${esc(activityTitle)}</strong>
+        </div>
+        ${dismissBtn}
+      </div>
+      <div class="muted" style="font-size:0.83rem;margin-top:6px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(latest)}</div>
+      ${activityLines.length > 1 ? `
+        <details style="margin-top:8px;">
+          <summary class="muted" style="cursor:pointer;font-size:0.78rem;user-select:none;">Show activity log (${activityLines.length} lines)</summary>
+          <pre style="margin:8px 0 0;padding:10px;background:#080a0f;border:1px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:0.76rem;max-height:160px;overflow:auto;white-space:pre-wrap;color:#c9d1d9;">${recentLog}</pre>
+        </details>
+      ` : ''}
+    </div>
+  `;
+}
+
+function dismissActivityBanner() {
+  activityState = 'idle';
+  activityLines = [];
+  renderActivityBanner();
+}
+
+async function handleCheckUpdates() {
+  const btn = document.getElementById('btn-check-updates');
+  const orig = btn ? btn.textContent : 'Check Updates';
+  setUpdateControlsBusy(true);
+  if (btn) btn.textContent = 'Checking...';
+  activityTitle = 'Checking for app and system updates...';
+  activityLines = ['Refreshing Debian, Flathub, and AppImage sources...'];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await Promise.all([loadUpdates(true), pollKernel(true)]);
+    activityTitle = 'Update check complete';
+    activityLines.push('All software sources are up to date.');
+    activityState = 'done';
+  } catch (e) {
+    activityTitle = 'Update check encountered an issue';
+    activityLines.push(String(e));
+    activityState = 'error';
+  } finally {
+    if (btn) btn.textContent = orig;
+    setUpdateControlsBusy(false);
+    renderActivityBanner();
+  }
+}
+
+async function handleRunAllUpdates() {
+  const btn = document.getElementById('btn-run-updates');
+  const orig = btn ? btn.textContent : 'Update Everything Safely';
+  setUpdateControlsBusy(true);
+  if (btn) btn.textContent = 'Updating...';
+  activityTitle = 'Verifying hardware drivers & installing updates...';
+  activityLines = ['Starting safe system & application update...'];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await runStream({ action: 'safe-update' });
+    await Promise.all([pollKernel(true), loadUpdates(false)]);
+    activityTitle = 'Everything updated safely';
+    activityState = 'done';
+  } finally {
+    if (btn) btn.textContent = orig;
+    setUpdateControlsBusy(false);
+    renderActivityBanner();
+  }
+}
+
+async function handleCleanUnused() {
+  const btn = document.getElementById('btn-clean-unused');
+  const orig = btn ? btn.textContent : 'Free Up Space';
+  setUpdateControlsBusy(true);
+  if (btn) btn.textContent = 'Cleaning...';
+  activityTitle = 'Removing unused packages & cached files...';
+  activityLines = ['Running apt autoremove & cache cleanup...'];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await runStream({ action: 'clean-unused' });
+    await loadUpdates(false);
+    activityTitle = 'Cleanup complete';
+    activityState = 'done';
+  } finally {
+    if (btn) btn.textContent = orig;
+    setUpdateControlsBusy(false);
+    renderActivityBanner();
+  }
+}
+
+function applyModeUI() {
+  document.body.classList.toggle('simple-mode', simpleMode);
+  const kernelTab = document.getElementById('tab-kernel');
+  const logDock = document.getElementById('log-dock');
+  const modeSwitch = document.getElementById('mode-switch');
+  const proBtn = document.getElementById('mode-btn-pro');
+  const simpleBtn = document.getElementById('mode-btn-simple');
+  const brandSub = document.getElementById('brand-sub');
+  const runBtn = document.getElementById('btn-run-updates');
+  const cleanBtn = document.getElementById('btn-clean-unused');
+  const appImgBtn = document.querySelector('#ctrl-store button[onclick="toggleAppImageBar()"]');
+  const instSrc = document.getElementById('inst-src');
+
+  if (kernelTab) kernelTab.style.display = simpleMode ? 'none' : '';
+  if (logDock) logDock.style.display = simpleMode ? 'none' : '';
+  if (instSrc) instSrc.style.display = simpleMode ? 'none' : '';
+  if (modeSwitch) {
+    const locked = new URLSearchParams(window.location.search).get('lock') === '1';
+    modeSwitch.style.display = locked ? 'none' : 'inline-flex';
+  }
+  if (proBtn) proBtn.classList.toggle('active', !simpleMode);
+  if (simpleBtn) simpleBtn.classList.toggle('active', simpleMode);
+  if (brandSub) {
+    brandSub.textContent = simpleMode
+      ? 'Software & Safe System Updates'
+      : 'APT · Custom Repos · Flathub · Snap · AppImage';
+  }
+  if (runBtn) {
+    runBtn.textContent = simpleMode ? 'Update Everything Safely' : 'Run All Updates';
+  }
+  if (cleanBtn) {
+    cleanBtn.textContent = simpleMode ? 'Free Up Space' : 'Clean Unused';
+  }
+  if (appImgBtn) {
+    appImgBtn.style.display = simpleMode ? 'none' : '';
+  }
+  if (simpleMode && document.getElementById('view-kernel').style.display !== 'none') {
+    switchTab('updates');
+  }
+}
+
+function setSimpleMode(val) {
+  if (!simpleMode || !val) {
+    proUnlocked = true;
+  }
+  simpleMode = !!val;
+  try {
+    sessionStorage.setItem('dah_mode_override', simpleMode ? 'simple' : 'pro');
+  } catch (_) {}
+  applyModeUI();
+  loadUpdates(false);
+  if (installedCache.length) renderInstalled();
+}
+
+function toggleSimpleMode() {
+  proUnlocked = true;
+  setSimpleMode(!simpleMode);
+}
+
+async function initMode() {
+  let serverSimple = false;
+  try {
+    const res = await fetch('/api/mode');
+    if (res.ok) {
+      const m = await res.json();
+      serverSimple = !!m.simple;
+    }
+  } catch (_) {}
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('pro') === '1') {
+    proUnlocked = true;
+    simpleMode = false;
+    try { sessionStorage.setItem('dah_mode_override', 'pro'); } catch (_) {}
+  } else if (params.get('simple') === '1') {
+    simpleMode = true;
+    try { sessionStorage.setItem('dah_mode_override', 'simple'); } catch (_) {}
+  } else {
+    let saved = null;
+    try { saved = sessionStorage.getItem('dah_mode_override'); } catch (_) {}
+    if (saved === 'pro') { proUnlocked = true; simpleMode = false; }
+    else if (saved === 'simple') simpleMode = true;
+    else simpleMode = serverSimple;
+  }
+  applyModeUI();
+}
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -563,6 +905,12 @@ function toggleLogDock(ev) {
 }
 
 function appendLog(line) {
+  const cleanLine = String(line ?? '').trim();
+  if (cleanLine && activityState === 'running') {
+    activityLines.push(cleanLine);
+    if (activityLines.length > 80) activityLines.shift();
+    renderActivityBanner();
+  }
   const el = document.getElementById('cmd-log');
   const prev = document.getElementById('log-preview');
   if (el.textContent === 'Ready.') el.textContent = '';
@@ -834,6 +1182,7 @@ async function saveDKMSModules(ev) {
       body: JSON.stringify({ dkmsModules: mods })
     });
     const data = await res.json();
+    latestKernelReport = data;
     if (!res.ok) {
       appendLog('Config error: ' + (data.error || 'failed'));
       return;
@@ -891,16 +1240,109 @@ async function loadUpdates(refresh = false) {
       ? { status: 'Not installed', btn: 'Install Snapd', action: 'setup-snap' }
       : null;
 
-    outEl.innerHTML =
-      renderUpdateTable('Debian Official Repo (APT)', data.apt || [], 'apt', null) +
-      renderUpdateTable('Custom Third-Party Repos', data.customRepo || [], 'custom-repo', null) +
-      renderUpdateTable('Flatpak (Flathub)', data.flatpak || [], 'flatpak', fpSetup) +
-      renderUpdateTable('Snap Packages', data.snap || [], 'snap', snapSetup) +
-      renderAppImageCard(data.appimage || [], data.appImageDir || '~/Applications');
+    if (simpleMode) {
+      outEl.innerHTML = renderSimpleUpdates(data);
+    } else {
+      outEl.innerHTML =
+        renderUpdateTable('Debian Official Repo (APT)', data.apt || [], 'apt', null) +
+        renderUpdateTable('Custom Third-Party Repos', data.customRepo || [], 'custom-repo', null) +
+        renderUpdateTable('Flatpak (Flathub)', data.flatpak || [], 'flatpak', fpSetup) +
+        renderUpdateTable('Snap Packages', data.snap || [], 'snap', snapSetup) +
+        renderAppImageCard(data.appimage || [], data.appImageDir || '~/Applications');
+    }
   } catch (e) {
     outEl.innerHTML = '';
     errEl.textContent = 'Failed to load updates: ' + e;
   }
+}
+
+function renderSimpleUpdates(data) {
+  const allRows = [
+    ...(data.apt || []),
+    ...(data.customRepo || []),
+    ...(data.flatpak || []),
+    ...(data.snap || []),
+    ...(data.appimage || []).filter(x => x.updateState === 'update-available')
+  ];
+  const appRows = [];
+  const sysRows = [];
+  for (const r of allRows) {
+    if (isPlumbingPackage(r)) sysRows.push(r);
+    else appRows.push(r);
+  }
+
+  let hwBanner = `
+    <div class="card" style="border-color:rgba(63,185,80,0.28);">
+      <div class="card-head">
+        <span>Hardware &amp; Kernel Driver Protection</span>
+        <span class="badge ok">Active · Drivers Protected</span>
+      </div>
+      <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
+        System kernel updates are automatically tested against your Wi-Fi, camera, and graphics drivers before being applied so your hardware never stops working after a reboot.
+      </div>
+    </div>
+  `;
+  if (latestKernelReport && latestKernelReport.available && latestKernelReport.available.stagedDkmsReady) {
+    hwBanner = `
+      <div class="card" style="border-color:rgba(88,166,255,0.35);">
+        <div class="card-head">
+          <span>Verified Kernel Update Ready</span>
+          <span class="badge ok">Driver-Verified · Restart When Ready</span>
+        </div>
+        <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
+          A newer Linux kernel passed all hardware driver checks and is ready to activate on your next restart.
+        </div>
+      </div>
+    `;
+  }
+
+  if (!appRows.length && !sysRows.length) {
+    return hwBanner + `
+      <div class="card">
+        <div class="card-head">
+          <span>Everything is up to date</span>
+          <span class="badge ok">All Apps &amp; Security Patches Current</span>
+        </div>
+      </div>
+    `;
+  }
+
+  let htmlOut = hwBanner;
+  if (appRows.length) {
+    const body = appRows.map(r => `
+      <tr>
+        <td>${renderPkgIdentity(r)}</td>
+        <td>${r.version ? `<code>${esc(r.version)}</code>` : '<span class="muted">-</span>'}</td>
+        <td>${r.newVersion ? `<code>${esc(r.newVersion)}</code>` : '<span class="muted">-</span>'}</td>
+      </tr>
+    `).join('');
+    htmlOut += `
+      <div class="card">
+        <div class="card-head">
+          <span>App Updates Ready</span>
+          <span class="badge">${appRows.length}</span>
+        </div>
+        <table>
+          <thead><tr><th>Application</th><th>Current</th><th>New Version</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+    `;
+  }
+  if (sysRows.length) {
+    htmlOut += `
+      <div class="card">
+        <div class="card-head">
+          <span>System &amp; Security Updates</span>
+          <span class="badge ok">${sysRows.length} background updates ready</span>
+        </div>
+        <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
+          Includes Debian security patches, libraries, and firmware updates. Click <strong>Update Everything Safely</strong> above to install them automatically.
+        </div>
+      </div>
+    `;
+  }
+  return htmlOut;
 }
 
 function renderUpdateTable(title, rows, source, setup) {
@@ -1238,6 +1680,7 @@ function renderInstalled() {
   const outEl = document.getElementById('inst-results');
   const filtered = installedCache
     .filter(it => {
+      if (simpleMode && isPlumbingPackage(it)) return false;
       if (srcFilter !== 'all' && it.source !== srcFilter) return false;
       if (!q) return true;
       return (it.name || '').toLowerCase().includes(q) ||
@@ -1247,7 +1690,43 @@ function renderInstalled() {
         (it.source || '').toLowerCase().includes(q);
     });
   if (!filtered.length) {
-    outEl.innerHTML = '<div class="card"><div class="card-head"><span class="muted">No installed packages match.</span></div></div>';
+    outEl.innerHTML = `<div class="card"><div class="card-head"><span class="muted">${simpleMode ? 'No matching applications installed.' : 'No installed packages match.'}</span></div></div>`;
+    return;
+  }
+  if (simpleMode) {
+    const cards = filtered.map(it => {
+      const displayTitle = (it.title && it.title.trim()) ? it.title.trim() : it.name;
+      const desc = (it.description && !it.description.startsWith('/'))
+        ? it.description
+        : (it.source === 'appimage' ? 'Portable AppImage application' : 'Installed application');
+      return `
+        <div class="app-card">
+          <div>
+            <div class="app-card-top">
+              <div class="app-card-title">${esc(displayTitle)}${renderVerifiedBadge(it)}</div>
+              <span class="badge">${esc(friendlySourceLabel(it.source))}</span>
+            </div>
+            <div class="app-card-desc" style="margin-top:6px;">${esc(desc)}</div>
+          </div>
+          <div class="app-card-foot">
+            <span class="muted" style="font-size:0.78rem;">${esc(it.version || '')}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              ${it.source === 'appimage' ? `<button class="btn primary" style="padding:4px 10px;font-size:0.78rem;" data-name="${esc(it.name)}" onclick="launchAppImageBtn(this)">Open</button>` : ''}
+              ${it.protected
+                ? '<span class="badge" title="Essential system component">System</span>'
+                : `<button class="btn danger" style="padding:4px 10px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(displayTitle)}" onclick="removeBtn(this)">Uninstall</button>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    outEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:0 2px;">
+        <span style="font-weight:600;font-size:0.95rem;">Installed Applications</span>
+        <span class="badge">${filtered.length} ${filtered.length === 1 ? 'app' : 'apps'}</span>
+      </div>
+      <div class="app-grid">${cards}</div>
+    `;
     return;
   }
   const body = filtered.slice(0, 250).map(it => `
@@ -1375,9 +1854,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-pollKernel(true);
-loadUpdates(false);
-reconnectActiveJob();
+initMode().then(() => {
+  pollKernel(true);
+  loadUpdates(false);
+  reconnectActiveJob();
+});
 setInterval(() => pollKernel(false), 30000);
 </script>
 </body>

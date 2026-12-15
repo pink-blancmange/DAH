@@ -699,6 +699,10 @@ func loadAppTitleMap(ctx context.Context) map[string]string {
 				if dn := parseDesktopName(full); dn != "" {
 					desktopFiles = append(desktopFiles, full)
 					desktopNames[full] = dn
+					basePkg := strings.TrimSuffix(e.Name(), ".desktop")
+					if basePkg != "" && titles[basePkg] == "" {
+						titles[basePkg] = dn
+					}
 				}
 			}
 		}
@@ -1469,9 +1473,13 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 				isProt := strings.EqualFold(ess, "yes") ||
 					prio == "required" ||
 					prio == "important" ||
-					cols[0] == "broadcom-sta-dkms" ||
+					cols[0] == "dkms" ||
+					strings.HasPrefix(cols[0], "broadcom-sta") ||
+					strings.HasPrefix(cols[0], "facetimehd") ||
 					strings.HasPrefix(cols[0], "nvidia-") ||
-					strings.HasPrefix(cols[0], "linux-image-")
+					strings.HasPrefix(cols[0], "firmware-") ||
+					strings.HasPrefix(cols[0], "linux-image-") ||
+					strings.HasPrefix(cols[0], "linux-headers-")
 				aptRows = append(aptRows, PackageItem{
 					Name:        cols[0],
 					Version:     cols[1],
@@ -2289,11 +2297,15 @@ func buildCommand(req ActionRequest) (string, []string, error) {
 `, kver, pat, m, kver))
 		}
 		script := fmt.Sprintf(`set -e
-echo "=== Step 1: Installing %s and %s alongside current kernel ==="
+running=$(uname -r)
+echo "=== Step 0: Pinning current working kernel ($running) as fallback ==="
+%sapt-mark hold "linux-image-$running" "linux-headers-$running" 2>/dev/null || true
+
+echo "=== Step 1: Staging %s and %s alongside $running ==="
 %sapt-get update
 %sapt-get install -y %s %s
 
-echo "=== Step 2: Verifying DKMS builds for %s ==="
+echo "=== Step 2: Verifying DKMS driver builds for %s ==="
 if command -v dkms >/dev/null 2>&1; then
   %sdkms autoinstall -k %s || true
   st=$(dkms status -k %s 2>/dev/null || dkms status)
@@ -2304,14 +2316,20 @@ if command -v dkms >/dev/null 2>&1; then
     failed=1
   fi
   if [ "$failed" -ne 0 ]; then
-    echo "Keeping linux-image-amd64 held until DKMS builds cleanly." >&2
+    echo "=== Rolling back failed staged kernel %s so hardware drivers stay safe ===" >&2
+    for m in $(dkms status -k %s 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
+      %sdkms remove "$m" -k %s --all 2>/dev/null || true
+    done
+    %sapt-get purge -y %s %s || true
     %sapt-mark hold linux-image-amd64 linux-headers-amd64 || true
     exit 1
   fi
 fi
-echo "=== Step 3: SUCCESS — %s has verified DKMS builds and is ready to boot! ==="`,
+echo "=== Step 3: SUCCESS — %s passed all DKMS checks! ==="`,
+			privStr,
 			imgPkg, hdrPkg, privStr, privStr, imgPkg, hdrPkg,
-			kver, privStr, kver, kver, modChecks.String(), kver, kver, privStr, kver)
+			kver, privStr, kver, kver, modChecks.String(), kver, kver,
+			kver, kver, privStr, kver, privStr, imgPkg, hdrPkg, privStr, kver)
 		return "sh", []string{"-c", script}, nil
 
 	case "purge-kernel":
@@ -2337,8 +2355,48 @@ echo "Removed kernel %s."`, kver, kver, privStr, kver, privStr, kver, kver, priv
 		return "sh", []string{"-c", script}, nil
 
 	case "update-all", "safe-update":
+		var preSteps string
 		var postSteps string
 		if req.Action == "safe-update" {
+			kctx, kcancel := context.WithTimeout(context.Background(), 15*time.Second)
+			krep := evaluateKernelsAndDKMS(kctx, false)
+			kcancel()
+			preSteps = fmt.Sprintf(`running=$(uname -r)
+%sapt-mark hold "linux-image-$running" "linux-headers-$running" 2>/dev/null || true
+`, privStr)
+			if krep.Available.HasUpdate && krep.Available.TargetUname != "" && pkgNameRe.MatchString(krep.Available.TargetUname) {
+				tk := krep.Available.TargetUname
+				imgPkg := "linux-image-" + tk
+				hdrPkg := "linux-headers-" + tk
+				preSteps += fmt.Sprintf(`echo "=== Pre-flight Kernel Safety Check: testing DKMS drivers on %s ==="
+%sapt-get update
+if %sapt-get install -y %s %s; then
+  dkms_ok=1
+  if command -v dkms >/dev/null 2>&1; then
+    %sdkms autoinstall -k %s || true
+    st=$(dkms status -k %s 2>/dev/null || dkms status)
+    if printf '%%s\n' "$st" | grep -F ", %s," | grep -viE ": installed$" >/dev/null 2>&1; then
+      dkms_ok=0
+    fi
+  fi
+  if [ "$dkms_ok" -eq 1 ]; then
+    echo "=== Kernel %s verified clean with all DKMS drivers — promoting safely! ==="
+    %sapt-mark unhold linux-image-amd64 linux-headers-amd64 2>/dev/null || true
+  else
+    echo "=== Kernel %s failed a DKMS driver build — rolling back & keeping current kernel safe ==="
+    if command -v dkms >/dev/null 2>&1; then
+      for m in $(dkms status -k %s 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
+        %sdkms remove "$m" -k %s --all 2>/dev/null || true
+      done
+    fi
+    %sapt-get purge -y %s %s || true
+    %sapt-mark hold linux-image-amd64 linux-headers-amd64 2>/dev/null || true
+  fi
+else
+  %sapt-mark hold linux-image-amd64 linux-headers-amd64 2>/dev/null || true
+fi
+`, tk, privStr, privStr, imgPkg, hdrPkg, privStr, tk, tk, tk, tk, privStr, tk, tk, privStr, tk, privStr, imgPkg, hdrPkg, privStr, privStr)
+			}
 			postSteps = fmt.Sprintf(`
 if command -v dkms >/dev/null 2>&1; then
   if dkms status | grep -viE ": installed$" | grep -q .; then
@@ -2347,19 +2405,19 @@ if command -v dkms >/dev/null 2>&1; then
     exit 1
   fi
 fi
-echo "Update complete: DKMS verified."`, privStr)
+echo "Update complete: system & hardware drivers verified."`, privStr)
 		}
 
 		var body string
 		switch req.Source {
 		case "apt", "custom-repo":
-			body = fmt.Sprintf("%sapt-get update && %sapt-get upgrade -y\n", privStr, privStr)
+			body = preSteps + fmt.Sprintf("%sapt-get update && %sapt-get upgrade -y\n", privStr, privStr)
 		case "flatpak":
 			body = "flatpak update -y\n"
 		case "snap":
 			body = fmt.Sprintf("%ssnap refresh\n", privStr)
 		default:
-			body += fmt.Sprintf("%sapt-get update && %sapt-get upgrade -y\n", privStr, privStr)
+			body += preSteps + fmt.Sprintf("%sapt-get update && %sapt-get upgrade -y\n", privStr, privStr)
 			if hasCmd("flatpak") {
 				body += "flatpak update -y\n"
 			}
@@ -2622,6 +2680,20 @@ func main() {
 	}()
 
 	mux := http.NewServeMux()
+	defaultSimple := strings.EqualFold(strings.TrimSpace(os.Getenv("DAH_SIMPLE")), "1") ||
+		strings.EqualFold(strings.TrimSpace(os.Getenv("DAH_SIMPLE")), "true")
+	for _, arg := range os.Args[1:] {
+		if arg == "--simple" || arg == "-simple" {
+			defaultSimple = true
+		}
+	}
+
+	mux.HandleFunc("/api/mode", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"simple": defaultSimple,
+		})
+	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
