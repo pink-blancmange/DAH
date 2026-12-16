@@ -8,7 +8,7 @@ A lightweight, single-binary local web dashboard for managing all software sourc
 - **Snap (Snapcraft)** (with automatic `--classic` confinement fallback)
 - **Local AppImages** (auto-extracts real `.desktop` app names & icons, tracks GitHub Releases or direct URLs, and adds desktop menu entries)
 - **Kernel & DKMS Guard** (pins the running kernel as a fallback, pre-tests new kernels against active DKMS drivers like `wl` / `broadcom-sta`, `facetimehd`, and `nvidia`, and rolls back automatically if a driver fails to build)
-- **Pro & Simple Modes** (switch between the full Workbench view and a streamlined Everyday / Refurb Customer view via the header toggle, `DAH_SIMPLE=1`, or `?pro=1` / `?simple=1`)
+- **Pro & Simple Modes** (switch between the full Workbench view and a streamlined Everyday view via the header toggle, `DAH_SIMPLE=1`, or `?pro=1` / `?simple=1`)
 
 ## Screenshots
 
