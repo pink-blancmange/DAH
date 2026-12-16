@@ -1490,7 +1490,7 @@ async function updateSourceBtn(btn) {
 function renderAppImageCard(rows, currentDir) {
   const dirForm = `
     <form onsubmit="saveAppImageDir(event)" style="display:flex;gap:6px;align-items:center;">
-      <input id="appimage-dir-input" type="text" value="${esc(currentDir)}" placeholder="/home/cb/Applications" style="padding:4px 9px;font-size:0.8rem;min-width:230px;">
+      <input id="appimage-dir-input" type="text" value="${esc(currentDir)}" placeholder="/home/user/Applications" style="padding:4px 9px;font-size:0.8rem;min-width:230px;">
       <button class="btn" type="submit" style="padding:4px 10px;font-size:0.78rem;">Save Folder</button>
     </form>
   `;
