@@ -36,7 +36,7 @@ cd dah
 
 ## Option 2: Prebuilt Binary (No Go Required)
 
-Download `dah-linux-amd64` (or `dah-linux-arm64`) from the [GitHub Releases](https://github.com/pink-blancmange/dah/releases) page and set up the user service:
+Download `dah-linux-amd64` from the [GitHub Releases](https://github.com/pink-blancmange/dah/releases) page and set up the user service:
 
 ```bash
 mkdir -p ~/.local/bin ~/.config/systemd/user
@@ -80,7 +80,7 @@ sudo apt install ./dah_0.4.0_amd64.deb && systemctl --user enable --now dah.serv
 
 ## Requirements
 
-- Debian 12 / 13 (`amd64` or `arm64`)
+- Debian 12 / 13 (`amd64`; `arm64` can be built from source)
 
 ## Configuration
 
