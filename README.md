@@ -12,6 +12,9 @@ A lightweight, single-binary local web dashboard for managing all software sourc
 
 ## Screenshots
 
+### Updates & Multi-Source Overview
+![Updates and Multi-Source Overview](docs/updates-overview.png)
+
 ### Installed Desktop Applications
 ![Installed Desktop Applications](docs/installed-apps.png)
 
