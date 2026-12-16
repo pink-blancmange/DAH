@@ -508,6 +508,54 @@
     padding-top: 8px;
     border-top: 1px solid var(--border);
   }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 250;
+    background: rgba(5, 8, 13, 0.76);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .modal-card {
+    width: min(560px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    border-radius: 13px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+  }
+  .modal-box {
+    border-radius: 9px;
+    padding: 10px 12px;
+    margin-top: 10px;
+    font-size: 0.83rem;
+  }
+  .modal-box.danger {
+    background: rgba(248, 81, 73, 0.1);
+    border: 1px solid rgba(248, 81, 73, 0.45);
+    color: #ffa198;
+  }
+  .modal-box.warn {
+    background: rgba(210, 153, 34, 0.1);
+    border: 1px solid rgba(210, 153, 34, 0.45);
+    color: #e3b341;
+  }
+  .modal-pkg-list {
+    margin-top: 7px;
+    max-height: 140px;
+    overflow-y: auto;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    line-height: 1.55;
+    color: var(--text);
+    background: rgba(8, 10, 15, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 10px;
+  }
 </style>
 </head>
 <body>
@@ -644,6 +692,20 @@
     <div id="kernel-content"></div>
   </div>
 </main>
+
+<div id="remove-modal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) closeRemoveModal(false)">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="remove-modal-title">
+    <div class="card-head">
+      <span id="remove-modal-title">Confirm Removal</span>
+      <span id="remove-modal-src" class="badge"></span>
+    </div>
+    <div id="remove-modal-body" class="card-body"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:rgba(15,20,28,0.6);">
+      <button id="remove-modal-cancel" class="btn" type="button" onclick="closeRemoveModal(false)">Cancel</button>
+      <button id="remove-modal-confirm" class="btn danger" type="button" onclick="closeRemoveModal(true)">Remove Package</button>
+    </div>
+  </div>
+</div>
 
 <div id="log-dock" class="log-dock collapsed">
   <div class="log-dock-head" onclick="toggleLogDock(event)">
@@ -1881,11 +1943,92 @@ function renderInstalled() {
   `;
 }
 
+let removeModalResolver = null;
+
+function closeRemoveModal(confirmed) {
+  const modal = document.getElementById('remove-modal');
+  if (modal) modal.style.display = 'none';
+  if (removeModalResolver) {
+    const fn = removeModalResolver;
+    removeModalResolver = null;
+    fn(!!confirmed);
+  }
+}
+
+function showRemovePreviewModal(label, target, src, preview) {
+  const modal = document.getElementById('remove-modal');
+  const titleEl = document.getElementById('remove-modal-title');
+  const srcEl = document.getElementById('remove-modal-src');
+  const bodyEl = document.getElementById('remove-modal-body');
+  const confirmBtn = document.getElementById('remove-modal-confirm');
+
+  titleEl.textContent = `Remove ${label}?`;
+  srcEl.textContent = friendlySourceLabel(src);
+  srcEl.className = 'badge ' + (['apt','custom-repo','flatpak','snap','appimage'].includes(src) ? src : 'apt');
+
+  const also = (preview && preview.alsoRemoved) || [];
+  const auto = (preview && preview.autoRemoved) || [];
+  const notes = (preview && preview.notes) || [];
+
+  let html = `<div>Package ID: <code>${esc(target)}</code></div>`;
+
+  if (also.length) {
+    html += `
+      <div class="modal-box danger">
+        <strong>Warning: ${also.length} dependent ${also.length === 1 ? 'package' : 'packages'} will also be removed immediately</strong>
+        <div style="margin-top:3px;opacity:0.9;">These installed packages depend on <code>${esc(target)}</code> and cannot remain without it:</div>
+        <div class="modal-pkg-list">${also.map(p => esc(p)).join(', ')}</div>
+      </div>
+    `;
+  }
+
+  if (auto.length) {
+    html += `
+      <div class="modal-box warn">
+        <strong>Notice: ${auto.length} ${auto.length === 1 ? 'package' : 'packages'} will become eligible for autoremove</strong>
+        <div style="margin-top:3px;opacity:0.9;">They won't be deleted right now, but <strong>Clean Unused</strong> (<code>apt autoremove</code>) will remove them unless pinned manual:</div>
+        <div class="modal-pkg-list">${auto.map(p => esc(p)).join(', ')}</div>
+      </div>
+    `;
+  }
+
+  for (const n of notes) {
+    html += `<div class="muted" style="margin-top:10px;">${esc(n)}</div>`;
+  }
+
+  confirmBtn.textContent = also.length
+    ? `Remove All (${also.length + 1} packages)`
+    : (simpleMode ? 'Uninstall App' : 'Remove Package');
+
+  bodyEl.innerHTML = html;
+  modal.style.display = 'flex';
+  return new Promise(resolve => {
+    removeModalResolver = resolve;
+  });
+}
+
 async function removeBtn(btn) {
   const src = btn.getAttribute('data-src');
   const target = btn.getAttribute('data-target');
   const label = btn.getAttribute('data-label') || target;
-  if (!confirm(`Remove ${label} (${src})?`)) return;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Checking...';
+
+  let preview = null;
+  try {
+    const res = await fetch(`/api/remove-preview?source=${encodeURIComponent(src)}&target=${encodeURIComponent(target)}`);
+    if (res.ok) {
+      preview = await res.json();
+    }
+  } catch (_) {}
+
+  btn.disabled = false;
+  btn.textContent = origText;
+
+  const ok = await showRemovePreviewModal(label, target, src, preview);
+  if (!ok) return;
+
   btn.disabled = true;
   btn.textContent = 'Removing...';
   activityTitle = `Uninstalling ${label}...`;
@@ -1984,6 +2127,7 @@ async function reconnectActiveJob() {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && removeModalResolver) { e.preventDefault(); closeRemoveModal(false); return; }
   const tag = (e.target && e.target.tagName) || '';
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {

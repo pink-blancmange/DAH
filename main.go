@@ -2351,6 +2351,82 @@ func fetchFlathubVerified(ctx context.Context, query string) map[string]string {
 	return out
 }
 
+type RemovePreviewResponse struct {
+	Target      string   `json:"target"`
+	Source      string   `json:"source"`
+	AlsoRemoved []string `json:"alsoRemoved,omitempty"`
+	AutoRemoved []string `json:"autoRemoved,omitempty"`
+	Notes       []string `json:"notes,omitempty"`
+}
+
+func parseAptPkgListBlock(lines []string, startIdx int) []string {
+	var out []string
+	for i := startIdx; i < len(lines); i++ {
+		line := lines[i]
+		if !strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "\t") {
+			break
+		}
+		for _, tok := range strings.Fields(line) {
+			clean := strings.TrimSuffix(tok, "*")
+			if clean != "" {
+				out = append(out, clean)
+			}
+		}
+	}
+	return out
+}
+
+func previewPackageRemoval(ctx context.Context, source, target string) (RemovePreviewResponse, error) {
+	rep := RemovePreviewResponse{
+		Target: strings.TrimSpace(target),
+		Source: strings.TrimSpace(source),
+	}
+	switch rep.Source {
+	case "apt", "custom-repo":
+		if err := validatePkgTarget(rep.Target); err != nil {
+			return rep, err
+		}
+		if !hasCmd("apt-get") {
+			return rep, errors.New("apt-get not found")
+		}
+		out, err := runShort(ctx, 15*time.Second, "apt-get", "-s", "remove", rep.Target)
+		if err != nil && strings.TrimSpace(out) == "" {
+			return rep, errors.New("apt simulation failed: " + firstLine(err.Error()))
+		}
+		lines := strings.Split(out, "\n")
+		for i, raw := range lines {
+			trimmed := strings.TrimSpace(raw)
+			if strings.HasPrefix(trimmed, "The following packages will be REMOVED:") {
+				for _, p := range parseAptPkgListBlock(lines, i+1) {
+					if p != rep.Target {
+						rep.AlsoRemoved = append(rep.AlsoRemoved, p)
+					}
+				}
+			} else if strings.HasPrefix(trimmed, "The following packages were automatically installed and are no longer required:") {
+				rep.AutoRemoved = parseAptPkgListBlock(lines, i+1)
+			}
+		}
+		if len(rep.AlsoRemoved) == 0 && len(rep.AutoRemoved) == 0 {
+			rep.Notes = append(rep.Notes, "Standalone package — no other packages will be removed or marked for autoremove.")
+		}
+	case "flatpak":
+		if err := validatePkgTarget(rep.Target); err != nil {
+			return rep, err
+		}
+		rep.Notes = append(rep.Notes, "Removes the Flatpak application only. Any shared runtimes left unused can be cleared later with Clean Unused.")
+	case "snap":
+		if err := validatePkgTarget(rep.Target); err != nil {
+			return rep, err
+		}
+		rep.Notes = append(rep.Notes, "Removes the Snap package and creates a standard Snap data snapshot.")
+	case "appimage":
+		rep.Notes = append(rep.Notes, "Deletes the portable .AppImage binary, cached icon, and desktop menu shortcut.")
+	default:
+		return rep, errors.New("unknown package source")
+	}
+	return rep, nil
+}
+
 func validatePkgTarget(target string) error {
 	target = strings.TrimSpace(target)
 	if target == "" || !pkgNameRe.MatchString(target) {
@@ -3137,6 +3213,19 @@ func main() {
 			"items":  items,
 			"errors": errs,
 		})
+	})
+
+	mux.HandleFunc("/api/remove-preview", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("target")
+		src := r.URL.Query().Get("source")
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		prev, err := previewPackageRemoval(ctx, src, q)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, prev)
 	})
 
 	mux.HandleFunc("/api/stream", func(w http.ResponseWriter, r *http.Request) {
