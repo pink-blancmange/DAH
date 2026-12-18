@@ -34,11 +34,10 @@ Passwordless `sudo` isn't recommended for most public or desktop installs; only 
 
 ### Option 1: Debian Package (`.deb`) — Recommended
 
-Download `dah_0.5.2_amd64.deb` (and its `.sha256` checksum) from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
+Download `dah_0.6.0_amd64.deb` (and its `.sha256` checksum) from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
 
 ```bash
-sha256sum -c dah_0.5.2_amd64.deb.sha256
-sudo apt install ./dah_0.5.2_amd64.deb
+sudo apt install ./dah_0.6.0_amd64.deb
 ```
 
 ### Option 2: Prebuilt Binary (No Go Required)
@@ -47,7 +46,7 @@ Download `dah-linux-amd64` from GitHub Releases and set up the user service:
 
 ```bash
 mkdir -p ~/.local/bin ~/.config/systemd/user
-curl -fL [https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64](https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64) -o ~/.local/bin/dah
+curl -fL https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64 -o ~/.local/bin/dah
 chmod +x ~/.local/bin/dah
 
 cat > ~/.config/systemd/user/dah.service << 'SVC'
@@ -72,7 +71,7 @@ systemctl --user enable --now dah.service
 ### Option 3: Install from Source
 
 ```bash
-git clone [https://github.com/pink-blancmange/dah.git](https://github.com/pink-blancmange/dah.git)
+git clone https://github.com/pink-blancmange/dah.git
 cd dah
 ./install.sh
 ```
