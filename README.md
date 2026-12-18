@@ -1,6 +1,6 @@
 # DAH — Debian App Hub
 
-A lightweight, single-binary local web dashboard for managing software sources on Debian from one browser tab:
+A lightweight, single-binary local web dashboard for managing software, updates, kernels and DKMS on Debian from one browser tab:
 
 - **Debian Official Repos (`apt`)**
 - **Custom Third-Party APT Repos** — automatically detected via `apt-cache policy`
