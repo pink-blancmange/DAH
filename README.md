@@ -34,11 +34,11 @@ Passwordless `sudo` isn't recommended for most public or desktop installs; only 
 
 ### Option 1: Debian Package (`.deb`) — Recommended
 
-Download `dah_0.5.1_amd64.deb` (and its `.sha256` checksum) from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
+Download `dah_0.5.2_amd64.deb` (and its `.sha256` checksum) from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
 
 ```bash
-sha256sum -c dah_0.5.1_amd64.deb.sha256
-sudo apt install ./dah_0.5.1_amd64.deb
+sha256sum -c dah_0.5.2_amd64.deb.sha256
+sudo apt install ./dah_0.5.2_amd64.deb
 ```
 
 ### Option 2: Prebuilt Binary (No Go Required)
