@@ -90,7 +90,7 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt-mark, /usr/bin/s
 
 ## Requirements
 
-- Debian 12 / 13 (`amd64`; `arm64` can be built from source)
+- Debian 12 / 13 (`amd64`)
 - Polkit / `pkexec` for GUI password prompts on desktop installs
 
 ## Configuration
