@@ -1,14 +1,14 @@
 # DAH — Debian App Hub
 
-A lightweight, single-binary local web dashboard for managing all software sources on Debian from one browser tab:
+A lightweight, single-binary local web dashboard for managing software sources on Debian from one browser tab:
 
-- **Debian Official Repos `apt`**
-- **Custom Third-Party APT Repos** automatically detected via `apt-cache policy`.
-- **Flatpak (Flathub)** including one-click Flatpak + Flathub bootstrap.
-- **Snap (Snapcraft)** with automatic `--classic` confinement fallback.
-- **Local AppImages** auto-extracts real `.desktop` app names & icons, tracks GitHub Releases or direct URLs, and adds desktop menu entries.
-- **Kernel & DKMS Guard** pins the running kernel as a fallback, pre-tests new kernels against active DKMS drivers like `wl` / `broadcom-sta`, `facetimehd`, and `nvidia`, and rolls back automatically if a driver fails to build.
-- **Pro & Simple Modes** switch between the full Workbench view and a streamlined Everyday view via the header toggle.
+- **Debian Official Repos (`apt`)**
+- **Custom Third-Party APT Repos** — automatically detected via `apt-cache policy`
+- **Flatpak (Flathub)** — including one-click Flatpak + Flathub bootstrap
+- **Snap (Snapcraft)** — with automatic `--classic` confinement fallback
+- **Local AppImages** — auto-extracts real `.desktop` app names & icons, tracks GitHub Releases or direct URLs, and adds desktop menu entries
+- **Kernel & DKMS Guard** — automatic keep-3 retention, 7-day DKMS retry cooldown, newest-first ordering, one-shot **Boot This Kernel** actions, and pre-testing against active DKMS modules (`wl` / `broadcom-sta`, `facetimehd`, `nvidia`)
+- **Pro & Simple Modes** — switch between the full Workbench view and a streamlined Everyday view via the header toggle
 
 ## Screenshots
 
@@ -24,23 +24,30 @@ A lightweight, single-binary local web dashboard for managing all software sourc
 ### Kernel Hold & DKMS Guard
 ![Kernel Hold and DKMS Guard](docs/kernel-guard.png)
 
-## Option 1: Install from Source (Recommended)
+## Privileges & Authentication
+
+Privileged actions (updates, repairs, installs/removals, kernel/DKMS operations) use a **password prompt by default** via `pkexec` (Polkit) on desktop sessions—no manual `/etc/sudoers.d/` edits required. If passwordless `sudo` (`sudo -n`) is already configured, DAH uses that first.
+
+Passwordless `sudo` isn't recommended for most public or desktop installs; only consider it if you need unattended automation on a locked-down machine.
+
+## Installation
+
+### Option 1: Debian Package (`.deb`) — Recommended
+
+Download `dah_0.5.1_amd64.deb` (and its `.sha256` checksum) from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
 
 ```bash
-git clone https://github.com/pink-blancmange/dah.git
-cd dah
-./install.sh
+sha256sum -c dah_0.5.1_amd64.deb.sha256
+sudo apt install ./dah_0.5.1_amd64.deb
 ```
 
-`install.sh` automatically installs `golang-go` if missing, builds `~/.local/bin/dah`, sets up the desktop launcher and `dah.service`, and offers to configure `/etc/sudoers.d/dah` for passwordless package actions.
+### Option 2: Prebuilt Binary (No Go Required)
 
-## Option 2: Prebuilt Binary (No Go Required)
-
-Download `dah-linux-amd64` from the [GitHub Releases](https://github.com/pink-blancmange/dah/releases) page and set up the user service:
+Download `dah-linux-amd64` from GitHub Releases and set up the user service:
 
 ```bash
 mkdir -p ~/.local/bin ~/.config/systemd/user
-curl -fL https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64 -o ~/.local/bin/dah
+curl -fL [https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64](https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64) -o ~/.local/bin/dah
 chmod +x ~/.local/bin/dah
 
 cat > ~/.config/systemd/user/dah.service << 'SVC'
@@ -62,25 +69,30 @@ systemctl --user daemon-reload
 systemctl --user enable --now dah.service
 ```
 
-To allow passwordless package and safe kernel actions from the web UI, add the sudoers rule:
+### Option 3: Install from Source
+
+```bash
+git clone [https://github.com/pink-blancmange/dah.git](https://github.com/pink-blancmange/dah.git)
+cd dah
+./install.sh
+```
+
+`install.sh` installs `golang-go` if missing, builds `~/.local/bin/dah`, sets up the desktop launcher and `dah.service`, and leaves privilege prompts to Polkit/`pkexec` unless you explicitly opt into sudoers rules.
+
+Once running, open `http://127.0.0.1:8750` (or launch **Debian App Hub** from your application menu).
+
+### Optional: Unattended `sudoers` (Power Users Only)
+
+If you specifically want passwordless elevation and accept the trade-off:
 
 ```bash
 echo "$USER ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt-mark, /usr/bin/snap, /usr/sbin/dkms, /usr/sbin/update-grub" | sudo tee /etc/sudoers.d/dah && sudo chmod 0440 /etc/sudoers.d/dah
 ```
 
-Once running, open `http://127.0.0.1:8750` (or launch **Debian App Hub** from your application menu).
-
-## Option 3: Debian Package (`.deb`)
-
-Download `dah_0.4.0_amd64.deb` from the [GitHub Releases](https://github.com/pink-blancmange/dah/releases) page and install it with `apt`:
-
-```bash
-sudo apt install ./dah_0.4.0_amd64.deb && systemctl --user enable --now dah.service
-```
-
 ## Requirements
 
 - Debian 12 / 13 (`amd64`; `arm64` can be built from source)
+- Polkit / `pkexec` for GUI password prompts on desktop installs
 
 ## Configuration
 
