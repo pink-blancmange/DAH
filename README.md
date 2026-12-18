@@ -39,6 +39,11 @@ Download `dah_0.6.0_amd64.deb` from [GitHub Releases](https://github.com/pink-bl
 ```bash
 sudo apt install ./dah_0.6.0_amd64.deb
 ```
+After installing, either launch Debian App Hub from your app menu (it starts the background service automatically) or run:
+
+```bash
+systemctl --user daemon-reload && systemctl --user enable --now dah.service
+```
 
 ### Option 2: Prebuilt Binary (No Go Required)
 
