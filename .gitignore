@@ -3,3 +3,4 @@ dah-linux-amd64*
 *.log
 .env
 .DS_Store
+dist/
