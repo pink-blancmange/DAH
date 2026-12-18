@@ -26,7 +26,7 @@ A lightweight, single-binary local web dashboard for managing software sources o
 
 ## Privileges & Authentication
 
-Privileged actions (updates, repairs, installs/removals, kernel/DKMS operations) use a **password prompt by default** via `pkexec` (Polkit) on desktop sessions—no manual `/etc/sudoers.d/` edits required. If passwordless `sudo` (`sudo -n`) is already configured, DAH uses that first.
+Privileged actions use a **password prompt by default** via `pkexec` (Polkit) on desktop sessions—no manual `/etc/sudoers.d/` edits required. If passwordless `sudo` (`sudo -n`) is already configured, DAH uses that first.
 
 Passwordless `sudo` isn't recommended for most public or desktop installs; only consider it if you need unattended automation on a locked-down machine.
 
@@ -34,7 +34,7 @@ Passwordless `sudo` isn't recommended for most public or desktop installs; only 
 
 ### Option 1: Debian Package (`.deb`) — Recommended
 
-Download `dah_0.6.0_amd64.deb` (and its `.sha256` checksum) from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
+Download `dah_0.6.0_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
 
 ```bash
 sudo apt install ./dah_0.6.0_amd64.deb
