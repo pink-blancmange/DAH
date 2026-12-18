@@ -605,7 +605,7 @@
       </nav>
       <div id="mode-switch" class="mode-switch" role="group" aria-label="Interface Mode">
         <button id="mode-btn-pro" type="button" class="active" onclick="setSimpleMode(false)" title="Workbench Pro Mode (Kernel, DKMS &amp; raw logs)">Pro</button>
-        <button id="mode-btn-simple" type="button" onclick="setSimpleMode(true)" title="Everyday Simple Mode (Clean desktop apps &amp; safe updates)">Simple</button>
+        <button id="mode-btn-simple" type="button" onclick="setSimpleMode(true)" title="Everyday Basic Mode (Clean desktop apps &amp; safe updates)">Basic</button>
       </div>
     </div>
   </header>
@@ -967,7 +967,7 @@ function setSimpleMode(val) {
   }
   simpleMode = !!val;
   try {
-    sessionStorage.setItem('dah_mode_override', simpleMode ? 'simple' : 'pro');
+    localStorage.setItem('dah_mode_override', simpleMode ? 'simple' : 'pro');
   } catch (_) {}
   applyModeUI();
   if (currentTab === 'updates') loadUpdates(false);
@@ -993,13 +993,13 @@ async function initMode() {
   if (params.get('pro') === '1') {
     proUnlocked = true;
     simpleMode = false;
-    try { sessionStorage.setItem('dah_mode_override', 'pro'); } catch (_) {}
+    try { localStorage.setItem('dah_mode_override', 'pro'); } catch (_) {}
   } else if (params.get('simple') === '1') {
     simpleMode = true;
-    try { sessionStorage.setItem('dah_mode_override', 'simple'); } catch (_) {}
+    try { localStorage.setItem('dah_mode_override', 'simple'); } catch (_) {}
   } else {
     let saved = null;
-    try { saved = sessionStorage.getItem('dah_mode_override'); } catch (_) {}
+    try { saved = localStorage.getItem('dah_mode_override'); } catch (_) {}
     if (saved === 'pro') { proUnlocked = true; simpleMode = false; }
     else if (saved === 'simple') simpleMode = true;
     else simpleMode = serverSimple;
@@ -1081,6 +1081,7 @@ function toggleAppImageBar() {
 let currentTab = 'updates';
 function switchTab(tab) {
   currentTab = tab;
+  try { localStorage.setItem('dah_active_tab', tab); } catch (_) {}
   for (const t of ['updates', 'store', 'installed', 'kernel']) {
     document.getElementById('ctrl-' + t).style.display = (t === tab) ? '' : 'none';
     document.getElementById('view-' + t).style.display = (t === tab) ? '' : 'none';
@@ -2200,7 +2201,10 @@ document.addEventListener('keydown', (e) => {
 
 initMode().then(() => {
   pollKernel(true);
-  loadUpdates(false);
+  let savedTab = 'updates';
+  try { savedTab = localStorage.getItem('dah_active_tab') || 'updates'; } catch (_) {}
+  if (!['updates', 'store', 'installed', 'kernel'].includes(savedTab)) savedTab = 'updates';
+  switchTab(savedTab);
   reconnectActiveJob();
 });
 setInterval(() => pollKernel(false), 30000);
