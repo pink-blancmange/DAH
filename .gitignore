@@ -4,3 +4,6 @@ dah-linux-amd64*
 .env
 .DS_Store
 dist/
+
+# Release artifacts / local duplicates
+*.deb

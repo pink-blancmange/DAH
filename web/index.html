@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DAH — Debian App Hub</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect x='6' y='6' width='116' height='116' rx='26' fill='%23161b20' stroke='%2330363d' stroke-width='4'/%3E%3Cpath d='M 28 30 Q 64 16 100 30' fill='none' stroke='%23f85149' stroke-width='5' stroke-linecap='round'/%3E%3Ctext x='64' y='76' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='40' letter-spacing='1.5' fill='%23a5d6ff'%3EDAH%3C/text%3E%3Crect x='26' y='92' width='16' height='6' rx='3' fill='%23ff7b72'/%3E%3Crect x='46' y='92' width='16' height='6' rx='3' fill='%2358a6ff'/%3E%3Crect x='66' y='92' width='16' height='6' rx='3' fill='%233fb950'/%3E%3Crect x='86' y='92' width='16' height='6' rx='3' fill='%23bc8cff'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #0b0e14;
@@ -561,32 +560,133 @@
     border-radius: 7px;
     padding: 7px 10px;
   }
+  tbody tr .row-install-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+  tbody tr:hover .row-install-btn,
+  tbody tr:focus-within .row-install-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (hover: none) {
+    tbody tr .row-install-btn {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
 </style>
+
+<style id="dah-drag-handle-css">
+  #sources-sortable .source-drag-item .card {
+    position: relative;
+  }
+  #sources-sortable .source-drag-item .card-head {
+    position: relative;
+  }
+  #sources-sortable .source-drag-item .drag-handle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 2;
+    transition: opacity 140ms ease, background-color 120ms ease, border-color 120ms ease;
+  }
+  #sources-sortable .source-drag-item:hover .drag-handle,
+  #sources-sortable .source-drag-item:focus-within .drag-handle,
+  #sources-sortable .source-drag-item.dragging .drag-handle {
+    opacity: 0.88;
+    pointer-events: auto;
+  }
+  #sources-sortable .source-drag-item .drag-handle:hover {
+    opacity: 1;
+    background-color: rgba(255,255,255,0.13);
+    border-color: rgba(255,255,255,0.3);
+  }
+  #sources-sortable .source-drag-item .drag-handle:active {
+    cursor: grabbing;
+  }
+</style>
+
+
+<style id="dah-running-dots-css">
+  .running-dots::after {
+    content: "";
+    display: inline-block;
+    width: 1.2em;
+    text-align: left;
+    animation: dah-ellipsis 1.3s steps(4, end) infinite;
+  }
+  @keyframes dah-ellipsis {
+    0%   { content: ""; }
+    25%  { content: "."; }
+    50%  { content: ".."; }
+    75%  { content: "..."; }
+    100% { content: ""; }
+  }
+</style>
+
+
+<style id="dah-store-grid-css">
+  .store-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 900px) {
+    .store-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 580px) {
+    .store-tile-grid { grid-template-columns: 1fr; }
+  }
+  .store-tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px;
+    background: var(--card, rgba(255,255,255,0.03));
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .store-tile:hover {
+    border-color: rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.05);
+  }
+  .store-tile-desc {
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+</style>
+
+
+<style id="dah-basic-store-css">
+  body.basic #search-src,
+  body.mode-basic #search-src,
+  body.simple #search-src,
+  body[data-mode="basic"] #search-src,
+  html[data-mode="basic"] #search-src {
+    display: none !important;
+  }
+</style>
+
+  <link rel="icon" type="image/png" href="/dah-icon.png">
 </head>
 <body>
 <div class="sticky-top">
   <header>
     <div class="brand" ondblclick="toggleSimpleMode()" title="Debian App Hub">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 128 128" width="42" height="42" style="display:block;">
-          <defs>
-            <linearGradient id="dahBg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#1e2733"/>
-              <stop offset="100%" stop-color="#0d1117"/>
-            </linearGradient>
-            <linearGradient id="dahTxt" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffffff"/>
-              <stop offset="100%" stop-color="#a5d6ff"/>
-            </linearGradient>
-          </defs>
-          <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#dahBg)" stroke="#30363d" stroke-width="4"/>
-          <path d="M 28 30 Q 64 16 100 30" fill="none" stroke="#f85149" stroke-width="5" stroke-linecap="round"/>
-          <text x="64" y="76" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-weight="800" font-size="40" letter-spacing="1.5" fill="url(#dahTxt)">DAH</text>
-          <rect x="26" y="92" width="16" height="6" rx="3" fill="#ff7b72"/>
-          <rect x="46" y="92" width="16" height="6" rx="3" fill="#58a6ff"/>
-          <rect x="66" y="92" width="16" height="6" rx="3" fill="#3fb950"/>
-          <rect x="86" y="92" width="16" height="6" rx="3" fill="#bc8cff"/>
-        </svg>
+        <img src="/dah-icon.png" alt="" width="42" height="42" style="display:block;border-radius:10px;object-fit:cover;">
       </div>
       <div class="brand-text">
         <h1 id="brand-title">Debian App Hub</h1>
@@ -622,14 +722,13 @@
 
     <div id="ctrl-store" style="display:none;">
       <form class="toolbar" onsubmit="doSearch(event)">
-        <input id="search-q" type="search" placeholder="Search Debian, Custom Repos, Flathub, or Snap... (Press /)" autocomplete="off">
+        <input id="search-q" type="search" placeholder="Search apps or categories (e.g. Firefox, VLC, browser, email)..." autocomplete="off">
         <select id="search-src">
           <option value="all">All Sources</option>
           <option value="apt">Debian Repo (APT)</option>
           <option value="custom-repo">Custom Repos</option>
           <option value="flatpak">Flatpak (Flathub)</option>
           <option value="snap">Snap</option>
-          <option value="appimage">Local AppImages</option>
         </select>
         <button class="btn primary" type="submit">Search</button>
         <button class="btn" type="button" onclick="toggleAppImageBar()">+ AppImage URL</button>
@@ -881,7 +980,7 @@ async function handleCheckUpdates() {
 
 async function handleRunAllUpdates() {
   const btn = document.getElementById('btn-run-updates');
-  const orig = btn ? btn.textContent : 'Update Everything Safely';
+  const orig = btn ? btn.textContent : 'Run All Updates';
   setUpdateControlsBusy(true);
   if (btn) btn.textContent = 'Updating...';
   activityTitle = 'Verifying hardware drivers & installing updates...';
@@ -934,7 +1033,12 @@ function applyModeUI() {
   const appImgBtn = document.querySelector('#ctrl-store button[onclick="toggleAppImageBar()"]');
   const instSrc = document.getElementById('inst-src');
 
-  if (kernelTab) kernelTab.style.display = '';
+  if (kernelTab) {
+    kernelTab.style.display = simpleMode ? 'none' : '';
+    if (simpleMode && kernelTab.classList.contains('active') && typeof switchTab === 'function') {
+      switchTab('updates');
+    }
+  }
   const dkmsForm = document.getElementById('dkms-watch-form');
   if (dkmsForm) dkmsForm.style.display = simpleMode ? 'none' : '';
   if (logDock) logDock.style.display = simpleMode ? 'none' : '';
@@ -951,7 +1055,7 @@ function applyModeUI() {
       : 'APT · Custom Repos · Flathub · Snap · AppImage';
   }
   if (runBtn) {
-    runBtn.textContent = simpleMode ? 'Update Everything Safely' : 'Run All Updates';
+    runBtn.textContent = simpleMode ? 'Run All Updates' : 'Run All Updates';
   }
   if (cleanBtn) {
     cleanBtn.textContent = simpleMode ? 'Free Up Space' : 'Clean Unused';
@@ -962,6 +1066,18 @@ function applyModeUI() {
 }
 
 function setSimpleMode(val) {
+  const __kTab = document.getElementById('tab-kernel');
+  if (__kTab) {
+    __kTab.style.display = val ? 'none' : '';
+    if (val && __kTab.classList.contains('active') && typeof switchTab === 'function') {
+      switchTab('updates');
+    }
+  }
+  const __srcSel = document.getElementById('search-src');
+  if (__srcSel) {
+    __srcSel.style.display = val ? 'none' : '';
+    if (val) __srcSel.value = 'all';
+  }
   if (!simpleMode || !val) {
     proUnlocked = true;
   }
@@ -1019,10 +1135,141 @@ function renderVerifiedBadge(it) {
   return `<span title="${esc(tip)}" aria-label="Verified" style="display:inline-flex;align-items:center;vertical-align:middle;margin-left:5px;cursor:help;color:#3584e4;"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L14.8 4.2L18.4 4.1L19.6 7.5L22.5 9.7L21.5 13.2L22.5 16.7L19.6 18.9L18.4 22.3L14.8 22.2L12 24L9.2 22.2L5.6 22.3L4.4 18.9L1.5 16.7L2.5 13.2L1.5 9.7L4.4 7.5L5.6 4.1L9.2 4.2L12 2ZM10.4 16.2L17.1 9.5L15.7 8.1L10.4 13.4L8.1 11.1L6.7 12.5L10.4 16.2Z"/></svg></span>`;
 }
 
+function prettySnapName(slug) {
+  return String(slug || '')
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+let activeStoreSources = { flatpak: false, snap: false };
+(async () => {
+  try {
+    const r = await fetch('/api/sources');
+    if (r.ok) activeStoreSources = await r.json();
+  } catch (_) {}
+})();
+
+function renderStoreLinksFooter() {
+  const links = [];
+  if (activeStoreSources.flatpak) {
+    links.push('<a href="https://flathub.org" target="_blank" rel="noopener noreferrer" style="color:#58a6ff;text-decoration:none;font-weight:500;">Flathub ↗</a>');
+  }
+  if (activeStoreSources.snap) {
+    links.push('<a href="https://snapcraft.io/store" target="_blank" rel="noopener noreferrer" style="color:#3fb950;text-decoration:none;font-weight:500;">Snapcraft ↗</a>');
+  }
+  if (!links.length) return '';
+  return `<div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.84rem;color:#8b949e;"><span>Browse apps on:</span>${links.join('<span aria-hidden="true">·</span>')}</div>`;
+}
+
+function formatCheckedTime(raw) {
+  if (!raw) return '';
+  const m = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  const hhmm = m ? m[4] : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) return `Today, ${hhmm}`;
+  if (diffDays === 1) return `Yesterday, ${hhmm}`;
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${d.getDate()} ${months[d.getMonth()]}, ${hhmm}`;
+}
+
+let lastSearchQuery = '';
+let lastSearchItems = [];
+let searchSortMode = 'smart';
+
+function getDisplayTitle(it) {
+  if (it.title && it.title !== it.name) return it.title;
+  if (it.source === 'snap') return prettySnapName(it.name);
+  return it.name || '';
+}
+
+function setSearchSort(mode) {
+  searchSortMode = mode;
+  renderSearchResults();
+}
+
+function renderSearchResults() {
+  const outEl = document.getElementById('store-results');
+  const items = [...lastSearchItems];
+  if (searchSortMode === 'az') {
+    items.sort((a, b) => getDisplayTitle(a).localeCompare(getDisplayTitle(b), undefined, { sensitivity: 'base' }));
+  } else {
+    const q = (lastSearchQuery || '').trim().toLowerCase();
+    const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wordRe = q ? new RegExp(`(^|[^a-z0-9])${escRe(q)}([^a-z0-9]|$)`, 'i') : null;
+    const isNoise = name => {
+      const n = (name || '').toLowerCase();
+      return n.endsWith('-dev') || /^(lib|golang-|librust-|elpa-|node-|python3?-|ruby-)/.test(n);
+    };
+    const score = it => {
+      const title = getDisplayTitle(it).toLowerCase();
+      const name = (it.name || '').toLowerCase();
+      let pts = 0;
+      if (q) {
+        if (title === q || name === q) pts += 100;
+        else if (title.startsWith(q) || name.startsWith(q)) pts += 60;
+        else if (wordRe.test(title) || wordRe.test(name)) pts += 40;
+        else if (title.includes(q) || name.includes(q)) pts += 15;
+      }
+      if (it.source === 'flatpak' || it.source === 'snap') pts += 25;
+      else if (it.source === 'appimage') pts += 20;
+      if (it.source === 'apt' && q && !isNoise(q) && isNoise(name)) pts -= 30;
+      return pts;
+    };
+    items.sort((a, b) => (score(b) - score(a)) || getDisplayTitle(a).localeCompare(getDisplayTitle(b), undefined, { sensitivity: 'base' }));
+  }
+  const body = items.map(it => `
+      <tr>
+        <td>${renderPkgIdentity(it)}</td>
+        <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
+        <td>${it.version ? `<code>${esc(it.version)}</code>` : '<span class="muted">-</span>'}</td>
+        <td class="muted">${esc(it.description)}</td>
+        <td>${it.installed
+          ? '<span class="badge ok">Installed</span>'
+          : `<button class="btn primary row-install-btn" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installBtn(this)">Install</button>`}</td>
+      </tr>
+    `).join('');
+  const btnStyle = active => active
+    ? 'padding:3px 9px;font-size:0.78rem;background:rgba(88,166,255,0.2);color:#e6edf3;border-color:#58a6ff;'
+    : 'padding:3px 9px;font-size:0.78rem;';
+  outEl.innerHTML = `
+      <div class="card">
+        <div class="card-head" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;">
+          <div style="display:flex;align-items:center;gap:8px;justify-self:start;flex-wrap:wrap;">
+            <span>Search Results for "${esc(lastSearchQuery)}"</span>
+            <span class="badge">${items.length}</span>
+          </div>
+          <div style="display:inline-flex;gap:2px;justify-self:center;" role="group" aria-label="Sort results">
+            <button class="btn" style="${btnStyle(searchSortMode === 'smart')}" onclick="setSearchSort('smart')" title="Current default relevance and source order">Smart</button>
+            <button class="btn" style="${btnStyle(searchSortMode === 'az')}" onclick="setSearchSort('az')" title="Sort alphabetically by app name">A–Z</button>
+          </div>
+          <div style="justify-self:end;">
+            <button class="btn" style="padding:3px 9px;font-size:0.78rem;" onclick="document.getElementById('search-q').value=''; loadFeaturedStore();">Back to Featured</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Description</th><th></th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+      ${typeof renderStoreLinksFooter === 'function' ? renderStoreLinksFooter() : ''}
+    `;
+}
+
 function renderPkgIdentity(it) {
   const badge = renderVerifiedBadge(it);
   if (it.title && it.title !== it.name) {
     return `<div class="app-cell"><span class="app-title">${esc(it.title)}${badge}</span><span class="app-subid">${esc(it.name)}</span></div>`;
+  }
+  if (it.source === 'snap') {
+    const title = prettySnapName(it.name);
+    return `<div class="app-cell"><span class="app-title">${esc(title)}${badge}</span><span class="app-subid">${esc(it.name)}</span></div>`;
   }
   return `<code>${esc(it.name)}</code>${badge}`;
 }
@@ -1302,6 +1549,7 @@ async function pollKernel(fresh = false) {
           <tbody>${rows}</tbody>
         </table>
       </div>
+      ${renderStoreLinksFooter()}
     `;
 
     const simpleKernelNote = simpleMode ? `
@@ -1342,26 +1590,166 @@ async function saveDKMSModules(ev) {
   }
 }
 
-async function saveAppImageDir(ev) {
-  ev.preventDefault();
+function toggleAppImageDirEdit(editing) {
+  const locked = document.getElementById('appimage-dir-locked');
+  const form = document.getElementById('appimage-dir-form');
+  if (!locked || !form) return;
+  locked.style.display = editing ? 'none' : 'flex';
+  form.style.display = editing ? 'flex' : 'none';
+  if (editing) {
+    const inp = document.getElementById('appimage-dir-input');
+    if (inp) inp.focus();
+  }
+}
+
+async function browseAppImageDir() {
+  const inp = document.getElementById('appimage-dir-input');
+  const start = inp ? inp.value.trim() : '';
+  try {
+    const res = await fetch('/api/pick-folder?start=' + encodeURIComponent(start));
+    const data = await res.json();
+    if (!res.ok) {
+      appendLog('Folder picker: ' + (data.error || 'unavailable'));
+      alert(data.error || 'Folder picker unavailable — type the path manually.');
+      return;
+    }
+    if (!data.cancelled && data.path && inp) {
+      inp.value = data.path;
+    }
+  } catch (e) {
+    appendLog('Folder picker error: ' + e);
+  }
+}
+
+async function saveAppImageDir(ev, opts = {}) {
+  if (ev) ev.preventDefault();
   const dir = document.getElementById('appimage-dir-input').value.trim();
   if (!dir) return;
+  const payload = {
+    appImageDir: dir,
+    createDir: !!opts.createDir,
+  };
+  if (typeof opts.moveAppImages === 'boolean') {
+    payload.moveAppImages = opts.moveAppImages;
+  }
   try {
     const res = await fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ appImageDir: dir })
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (!res.ok) {
-      appendLog('Config error: ' + (data.error || 'failed'));
+    if (res.status === 409 && data.needsCreate) {
+      if (confirm(`Folder does not exist:\n${data.newDir}\n\nCreate it now?`)) {
+        return saveAppImageDir(null, { ...opts, createDir: true });
+      }
       return;
     }
-    appendLog('AppImages directory set to: ' + data.appImageDir);
+    if (res.status === 409 && data.needsMoveConfirm) {
+      const move = confirm(
+        `Found ${data.count} AppImage(s) in:\n${data.oldDir}\n\n` +
+        `Click OK to move them to ${data.newDir} and update their menu entries.\n` +
+        `Click Cancel to leave them where they are and just switch the folder.`
+      );
+      return saveAppImageDir(null, { ...opts, moveAppImages: move });
+    }
+    if (!res.ok) {
+      appendLog('Config error: ' + (data.error || 'failed'));
+      alert('Could not save folder: ' + (data.error || 'failed'));
+      return;
+    }
+    let msg = 'AppImages directory set to: ' + data.appImageDir;
+    if (data.movedCount > 0) {
+      msg += ` (moved ${data.movedCount} AppImage(s) and updated menu entries)`;
+    }
+    appendLog(msg);
+    toggleAppImageDirEdit(false);
     loadUpdates(false);
   } catch (e) {
     appendLog('Config error: ' + e);
   }
+}
+
+
+function initSourceDragSort() {
+  const container = document.getElementById('sources-sortable');
+  if (!container) return;
+  let dragging = null;
+
+  container.querySelectorAll('.source-drag-item').forEach(item => {
+    const head = item.querySelector('.card-head');
+    if (head && !head.querySelector('.drag-handle')) {
+      const grip = document.createElement('span');
+      grip.className = 'drag-handle';
+      grip.title = 'Drag to reorder';
+      grip.setAttribute('aria-label', 'Drag to reorder');
+      grip.style.cssText = [
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
+        'width:38px',
+        'height:22px',
+        'border-radius:5px',
+        'cursor:grab',
+        'user-select:none',
+        'flex-shrink:0',
+        'border:1px solid rgba(255,255,255,0.12)',
+        'background-color:rgba(18,22,30,0.78)',
+        'background-image:radial-gradient(rgba(255,255,255,0.28) 0.9px, transparent 0.9px)',
+        'background-size:4px 4px',
+        'background-position:center',
+        'backdrop-filter:blur(4px)',
+      ].join(';');
+      grip.innerHTML = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true" style="filter:drop-shadow(0 1px 1px rgba(0,0,0,0.8));"><path d="M7 1.2L3.8 4.8h6.4L7 1.2ZM7 12.8l3.2-3.6H3.8L7 12.8Z" fill="currentColor"/></svg>`;
+      head.appendChild(grip);
+    }
+
+    // Prevent dragging when interacting with buttons, inputs, or forms
+    item.addEventListener('mousedown', e => {
+      const interactive = e.target.closest('button, input, select, textarea, a, form');
+      item.setAttribute('draggable', interactive ? 'false' : 'true');
+    });
+    item.addEventListener('mouseup', () => {
+      item.setAttribute('draggable', 'true');
+    });
+
+    item.addEventListener('dragstart', e => {
+      dragging = item;
+      item.classList.add('dragging');
+      item.style.opacity = '0.45';
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', item.getAttribute('data-source-key') || '');
+    });
+
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      item.style.opacity = '';
+      dragging = null;
+      container.querySelectorAll('.source-drag-item').forEach(el => {
+        el.style.outline = '';
+      });
+      const newOrder = [...container.querySelectorAll('.source-drag-item')]
+        .map(el => el.getAttribute('data-source-key'))
+        .filter(Boolean);
+      try {
+        localStorage.setItem('dah.sourceOrder', JSON.stringify(newOrder));
+      } catch (_) {}
+    });
+
+    item.addEventListener('dragover', e => {
+      e.preventDefault();
+      if (!dragging || dragging === item) return;
+      const head = item.querySelector('.card-head');
+      const hasTable = !!item.querySelector('table');
+      const rect = (hasTable && head ? head : item).getBoundingClientRect();
+      const after = (e.clientY - rect.top) > rect.height / 2;
+      if (after) {
+        item.after(dragging);
+      } else {
+        item.before(dragging);
+      }
+    });
+  });
 }
 
 async function loadUpdates(refresh = false) {
@@ -1374,7 +1762,8 @@ async function loadUpdates(refresh = false) {
     const res = await fetch('/api/updates' + (refresh ? '?refresh=1' : ''));
     const data = await res.json();
     renderUpdateHealth(data.health);
-    metaEl.textContent = data.checkedAt ? `Checked: ${data.checkedAt}` : '';
+    metaEl.textContent = data.checkedAt ? `Checked: ${formatCheckedTime(data.checkedAt)}` : '';
+    metaEl.title = data.checkedAt || '';
     if (data.errors && data.errors.length) {
       errEl.textContent = data.errors.join(' | ');
     }
@@ -1392,12 +1781,28 @@ async function loadUpdates(refresh = false) {
     if (simpleMode) {
       outEl.innerHTML = renderSimpleUpdates(data);
     } else {
-      outEl.innerHTML =
-        renderUpdateTable('Debian Official Repo (APT)', data.apt || [], 'apt', null) +
-        renderUpdateTable('Custom Third-Party Repos', data.customRepo || [], 'custom-repo', null) +
-        renderUpdateTable('Flatpak (Flathub)', data.flatpak || [], 'flatpak', fpSetup) +
-        renderUpdateTable('Snap Packages', data.snap || [], 'snap', snapSetup) +
-        renderAppImageCard(data.appimage || [], data.appImageDir || '~/Applications');
+      const renderers = {
+        'apt': () => renderUpdateTable('Debian Official Repo (APT)', data.apt || [], 'apt', null),
+        'custom-repo': () => renderUpdateTable('Custom Third-Party Repos', data.customRepo || [], 'custom-repo', null),
+        'flatpak': () => renderUpdateTable('Flatpak (Flathub)', data.flatpak || [], 'flatpak', fpSetup),
+        'snap': () => renderUpdateTable('Snap Packages', data.snap || [], 'snap', snapSetup),
+        'appimage': () => renderAppImageCard(data.appimage || [], data.appImageDir || '~/Applications'),
+      };
+      const defaultOrder = ['apt', 'custom-repo', 'flatpak', 'snap', 'appimage'];
+      let savedOrder = [];
+      try {
+        savedOrder = JSON.parse(localStorage.getItem('dah.sourceOrder') || '[]');
+      } catch (_) {}
+      const order = [
+        ...savedOrder.filter(k => renderers[k]),
+        ...defaultOrder.filter(k => !savedOrder.includes(k)),
+      ];
+      outEl.innerHTML = `<div id="sources-sortable">` + order.map(k =>
+        `<div class="source-drag-item" data-source-key="${k}" draggable="true">` +
+          renderers[k]() +
+        `</div>`
+      ).join('') + `</div>`;
+      initSourceDragSort();
     }
   } catch (e) {
     outEl.innerHTML = '';
@@ -1411,7 +1816,7 @@ function renderSimpleUpdates(data) {
     ...(data.customRepo || []),
     ...(data.flatpak || []),
     ...(data.snap || []),
-    ...(data.appimage || []).filter(x => x.updateState === 'update-available')
+    // AppImages hidden in Basic mode
   ];
   const appRows = [];
   const sysRows = [];
@@ -1421,13 +1826,13 @@ function renderSimpleUpdates(data) {
   }
 
   let hwBanner = `
-    <div class="card" style="border-color:rgba(63,185,80,0.28);">
+    <div class="card">
       <div class="card-head">
         <span>Hardware &amp; Kernel Driver Protection</span>
         <span class="badge ok">Active · Drivers Protected</span>
       </div>
       <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
-        System kernel updates are automatically tested against your Wi-Fi, camera, and graphics drivers before being applied so your hardware never stops working after a reboot.
+        System kernel updates are automatically tested against your Wi-Fi, camera, and graphics drivers before being applied to help keep your hardware working smoothly after a reboot. If you ever run into hardware issues after an update, switch to <strong>Pro</strong> mode for kernel management and rollback.
       </div>
     </div>
   `;
@@ -1445,53 +1850,68 @@ function renderSimpleUpdates(data) {
     `;
   }
 
+  let updatesOut = '';
   if (!appRows.length && !sysRows.length) {
-    return hwBanner + `
+    updatesOut = `
       <div class="card">
         <div class="card-head">
-          <span>Everything is up to date</span>
-          <span class="badge ok">All Apps &amp; Security Patches Current</span>
+          <span>Update System &amp; Apps</span>
+          <span class="badge ok">Up to date</span>
         </div>
       </div>
     `;
+  } else {
+    if (sysRows.length) {
+      const renderPill = r => {
+        const label = r.title || r.name || 'package';
+        const ver = r.available || r.version || '';
+        return `<span class="badge" style="font-size:0.75rem;font-weight:500;">${esc(label)}${ver ? ` <span class="muted">→ ${esc(ver)}</span>` : ''}</span>`;
+      };
+      const limit = 8;
+      const headPills = sysRows.slice(0, limit).map(renderPill).join('');
+      const restRows = sysRows.slice(limit);
+      const restHtml = restRows.length > 0
+        ? `<span id="sys-pills-more" style="display:none;flex-wrap:wrap;gap:6px;align-items:center;">${restRows.map(renderPill).join('')}</span>` +
+          `<button type="button" class="badge" style="font-size:0.75rem;cursor:pointer;background:transparent;" onclick="const m=document.getElementById('sys-pills-more');const open=m.style.display!=='none';m.style.display=open?'none':'contents';this.textContent=open?'+${restRows.length} more':'Show less';">+${restRows.length} more</button>`
+        : '';
+      const word = sysRows.length === 1 ? 'update' : 'updates';
+      updatesOut += `
+        <div class="card" style="border-color:rgba(245,158,11,0.55);">
+          <div class="card-head">
+            <span>Update System &amp; Apps</span>
+            <span class="badge warn">${sysRows.length} ${word} ready</span>
+          </div>
+          <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
+            <div>Includes Debian security patches, libraries, and firmware updates. Click <strong>Run All Updates</strong> above to install them automatically.</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;">${headPills}${restHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+    if (appRows.length) {
+      const body = appRows.map(r => `
+        <tr>
+          <td>${renderPkgIdentity(r)}</td>
+          <td>${r.version ? `<code>${esc(r.version)}</code>` : '<span class="muted">-</span>'}</td>
+          <td>${r.newVersion ? `<code>${esc(r.newVersion)}</code>` : '<span class="muted">-</span>'}</td>
+        </tr>
+      `).join('');
+      updatesOut += `
+        <div class="card">
+          <div class="card-head">
+            <span>App Updates Ready</span>
+            <span class="badge warn">${appRows.length}</span>
+          </div>
+          <table>
+            <thead><tr><th>Application</th><th>Current</th><th>New Version</th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+      `;
+    }
   }
 
-  let htmlOut = hwBanner;
-  if (appRows.length) {
-    const body = appRows.map(r => `
-      <tr>
-        <td>${renderPkgIdentity(r)}</td>
-        <td>${r.version ? `<code>${esc(r.version)}</code>` : '<span class="muted">-</span>'}</td>
-        <td>${r.newVersion ? `<code>${esc(r.newVersion)}</code>` : '<span class="muted">-</span>'}</td>
-      </tr>
-    `).join('');
-    htmlOut += `
-      <div class="card">
-        <div class="card-head">
-          <span>App Updates Ready</span>
-          <span class="badge">${appRows.length}</span>
-        </div>
-        <table>
-          <thead><tr><th>Application</th><th>Current</th><th>New Version</th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>
-      </div>
-    `;
-  }
-  if (sysRows.length) {
-    htmlOut += `
-      <div class="card">
-        <div class="card-head">
-          <span>System &amp; Security Updates</span>
-          <span class="badge ok">${sysRows.length} background updates ready</span>
-        </div>
-        <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
-          Includes Debian security patches, libraries, and firmware updates. Click <strong>Update Everything Safely</strong> above to install them automatically.
-        </div>
-      </div>
-    `;
-  }
-  return htmlOut;
+  return updatesOut + hwBanner;
 }
 
 function renderUpdateTable(title, rows, source, setup) {
@@ -1548,9 +1968,15 @@ async function updateSourceBtn(btn) {
 
 function renderAppImageCard(rows, currentDir) {
   const dirForm = `
-    <form onsubmit="saveAppImageDir(event)" style="display:flex;gap:6px;align-items:center;">
-      <input id="appimage-dir-input" type="text" value="${esc(currentDir)}" placeholder="/home/user/Applications" style="padding:4px 9px;font-size:0.8rem;min-width:230px;">
-      <button class="btn" type="submit" style="padding:4px 10px;font-size:0.78rem;">Save Folder</button>
+    <div id="appimage-dir-locked" style="display:flex;gap:6px;align-items:center;">
+      <code class="muted" style="font-size:0.78rem;padding:3px 7px;background:rgba(255,255,255,0.04);border-radius:5px;" title="AppImages folder">${esc(currentDir)}</code>
+      <button class="btn" type="button" onclick="toggleAppImageDirEdit(true)" style="padding:3px 9px;font-size:0.77rem;">Change…</button>
+    </div>
+    <form id="appimage-dir-form" onsubmit="saveAppImageDir(event)" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;">
+      <input id="appimage-dir-input" type="text" value="${esc(currentDir)}" placeholder="/home/user/Applications" style="padding:4px 9px;font-size:0.8rem;min-width:210px;">
+      <button class="btn" type="button" onclick="browseAppImageDir()" style="padding:4px 9px;font-size:0.78rem;" title="Open desktop folder chooser">Browse…</button>
+      <button class="btn primary" type="submit" style="padding:4px 10px;font-size:0.78rem;">Save</button>
+      <button class="btn" type="button" onclick="toggleAppImageDirEdit(false)" style="padding:4px 9px;font-size:0.78rem;">Cancel</button>
     </form>
   `;
   const updatable = rows.filter(r => r.updateState === 'update-available' && r.updateUrl);
@@ -1578,7 +2004,9 @@ function renderAppImageCard(rows, currentDir) {
     }
     actions.push(`<button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(r.name)}" onclick="launchAppImageBtn(this)">Launch</button>`);
     actions.push(`<button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(r.name)}" onclick="trackAppImageBtn(this)">Track Source</button>`);
-    actions.push(`<button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(r.name)}" onclick="desktopAppImageBtn(this)">${r.menuAdded ? 'In Menu' : '+ Menu'}</button>`);
+    if (!r.menuAdded) {
+      actions.push(`<button class="btn" style="padding:3px 9px;font-size:0.78rem;" data-name="${esc(r.name)}" onclick="desktopAppImageBtn(this)">+ Menu</button>`);
+    }
     return `
       <tr>
         <td>${renderPkgIdentity(r)}</td>
@@ -1619,9 +2047,16 @@ async function launchAppImageBtn(btn) {
 
 async function trackAppImageBtn(btn) {
   const name = btn.getAttribute('data-name');
-  const src = prompt(`Enter GitHub repo (owner/repo) or direct .AppImage URL to track updates for ${name}:`);
-  if (!src || !src.trim()) return;
-  await runStream({ action: 'track-appimage', source: 'appimage', target: name, extra: src.trim() });
+  const rawOrigin = btn.getAttribute('data-origin') || '';
+  const current = rawOrigin.startsWith('github:') ? rawOrigin.slice(7) : (rawOrigin === 'local file' ? '' : rawOrigin);
+  const label = current
+    ? `Currently tracking ${current} for ${name}.\nEnter a new GitHub repo (owner/repo) to change it:`
+    : `Enter GitHub repo (owner/repo) or a rolling latest .AppImage URL for ${name}:`;
+  const src = prompt(label, current);
+  if (src === null) return;
+  const trimmed = src.trim();
+  if (!trimmed || trimmed === current) return;
+  await runStream({ action: 'track-appimage', source: 'appimage', target: name, extra: trimmed });
   loadUpdates(false);
   if (document.getElementById('view-installed').style.display !== 'none') loadInstalled();
 }
@@ -1666,22 +2101,70 @@ async function loadFeaturedStore(force = false) {
   }
 }
 
+function shuffleFeaturedGrid() {
+  if (featuredCache) renderFeaturedStore(featuredCache);
+}
+
 function renderFeaturedStore(data) {
   const outEl = document.getElementById('store-results');
   const sections = data.sections || [];
   if (!sections.length) {
-    outEl.innerHTML = '<div class="card"><div class="card-head"><span class="muted">No live upstream feeds available. Use the search bar above to query packages.</span></div></div>';
+    outEl.innerHTML = '<div class="card"><div class="card-head"><span class="muted">No apps loaded yet. Use the search bar above to find software.</span></div></div>';
     return;
   }
 
-  const pills = [
-    `<button class="btn ${activeFeaturedTab === 'all' ? 'primary' : ''}" style="padding:4px 11px;font-size:0.8rem;" onclick="setFeaturedSection('all')">All Feeds</button>`,
-    ...sections.map(s => `<button class="btn ${activeFeaturedTab === s.id ? 'primary' : ''}" style="padding:4px 11px;font-size:0.8rem;" onclick="setFeaturedSection('${esc(s.id)}')">${esc(s.title)}</button>`)
-  ].join('');
+  // Flatten and deduplicate across all sources
+  const seen = new Set();
+  const pool = [];
+  for (const s of sections) {
+    for (const it of (s.items || [])) {
+      const key = `${it.source || ''}:${it.name || ''}`.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        pool.push(it);
+      }
+    }
+  }
 
-  const visibleSections = activeFeaturedTab === 'all'
-    ? sections
-    : sections.filter(s => s.id === activeFeaturedTab);
+  // Fisher-Yates shuffle, then take 9
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked = pool.slice(0, 9);
+
+  const tiles = picked.map(it => {
+    const actionBtn = it.installed
+      ? '<span class="badge ok">Installed</span>'
+      : `<button class="btn primary" style="padding:4px 11px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installFeaturedBtn(this)">Install</button>`;
+    return `
+      <div class="store-tile">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div>${renderPkgIdentity(it)}</div>
+          <div class="store-tile-desc">${esc(it.description || 'No description available.')}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
+          <div style="display:flex;align-items:center;gap:6px;">${srcBadge(it.source)}</div>
+          ${actionBtn}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  outEl.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <span style="font-weight:600;font-size:0.95rem;">Featured Apps</span>
+      <button class="btn" style="padding:4px 12px;font-size:0.8rem;" onclick="shuffleFeaturedGrid()">Shuffle</button>
+    </div>
+    <div class="store-tile-grid">${tiles}</div>
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.84rem;color:#8b949e;">
+      <span>Browse apps on:</span>
+      <a href="https://flathub.org" target="_blank" rel="noopener noreferrer" style="color:#58a6ff;text-decoration:none;font-weight:500;">Flathub ↗</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://snapcraft.io/store" target="_blank" rel="noopener noreferrer" style="color:#3fb950;text-decoration:none;font-weight:500;">Snapcraft ↗</a>
+    </div>
+  `;
+  return;
 
   const cards = visibleSections.map(sec => {
     const rows = (sec.items || []).map(it => `
@@ -1747,7 +2230,8 @@ async function installFeaturedBtn(btn) {
 async function doSearch(ev) {
   if (ev) ev.preventDefault();
   const q = document.getElementById('search-q').value.trim();
-  const source = document.getElementById('search-src').value;
+  const srcEl = document.getElementById('search-src');
+  const source = (srcEl && srcEl.offsetParent !== null) ? srcEl.value : 'all';
   const errEl = document.getElementById('store-err');
   const outEl = document.getElementById('store-results');
   errEl.textContent = '';
@@ -1764,35 +2248,12 @@ async function doSearch(ev) {
     }
     const items = data.items || [];
     if (!items.length) {
-      outEl.innerHTML = '<div class="card"><div class="card-head"><span class="muted">No matching packages found.</span></div></div>';
+      outEl.innerHTML = `<div class="card"><div class="card-head"><span class="muted">No matching packages found.</span></div></div>${renderStoreLinksFooter()}`;
       return;
     }
-    const body = items.map(it => `
-      <tr>
-        <td>${renderPkgIdentity(it)}</td>
-        <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
-        <td>${it.version ? `<code>${esc(it.version)}</code>` : '<span class="muted">-</span>'}</td>
-        <td class="muted">${esc(it.description)}</td>
-        <td>${it.installed
-          ? '<span class="badge ok">Installed</span>'
-          : `<button class="btn primary" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installBtn(this)">Install</button>`}</td>
-      </tr>
-    `).join('');
-    outEl.innerHTML = `
-      <div class="card">
-        <div class="card-head">
-          <span>Search Results for "${esc(q)}"</span>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span class="badge">${items.length}</span>
-            <button class="btn" style="padding:3px 9px;font-size:0.78rem;" onclick="document.getElementById('search-q').value=''; loadFeaturedStore();">Back to Feeds</button>
-          </div>
-        </div>
-        <table>
-          <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Description</th><th></th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>
-      </div>
-    `;
+    lastSearchQuery = q;
+    lastSearchItems = items;
+    renderSearchResults();
   } catch (e) {
     outEl.innerHTML = '';
     errEl.textContent = 'Search failed: ' + e;
@@ -1963,8 +2424,8 @@ function renderInstalled() {
       <td><div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;align-items:center;">
         ${it.source === 'appimage' ? `
           <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="launchAppImageBtn(this)">Launch</button>
-          <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="trackAppImageBtn(this)">Track Source</button>
-          <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="desktopAppImageBtn(this)">${it.menuAdded ? 'In Menu' : '+ Menu'}</button>
+          <button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" data-origin="${esc(it.origin || '')}" onclick="trackAppImageBtn(this)" title="${it.origin && it.origin !== 'local file' ? 'Tracking: ' + esc(it.origin) + ' (click to change)' : 'Track a GitHub repo (owner/repo)'}">${it.origin && it.origin !== 'local file' ? 'Tracked' : 'Track Source'}</button>
+          ${!it.menuAdded ? `<button class="btn" style="padding:3px 8px;font-size:0.77rem;" data-name="${esc(it.name)}" onclick="desktopAppImageBtn(this)">+ Menu</button>` : ''}
         ` : ''}
         ${it.protected
           ? '<span class="badge" title="Essential system, library, or driver package">Protected</span>'

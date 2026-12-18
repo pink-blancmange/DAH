@@ -28,6 +28,9 @@ import (
 //go:embed web/index.html
 var webFS embed.FS
 
+//go:embed web/dah-icon.png
+var dahIconPNG []byte
+
 var (
 	pkgNameRe   = regexp.MustCompile(`^[a-zA-Z0-9._+-]+$`)
 	ghRepoRe    = regexp.MustCompile(`^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$`)
@@ -294,6 +297,41 @@ func appImageIconsDir() string {
 	return filepath.Join(home, ".local", "state", "dah", "icons")
 }
 
+func extractAppImageComment(appImagePath, fallback string) string {
+	tmpDir, err := os.MkdirTemp("", "dah-ai-desc-*")
+	if err != nil {
+		return fallback
+	}
+	defer os.RemoveAll(tmpDir)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, appImagePath, "--appimage-extract", "*.desktop")
+	cmd.Dir = tmpDir
+	if err := cmd.Run(); err != nil {
+		return fallback
+	}
+
+	matches, _ := filepath.Glob(filepath.Join(tmpDir, "squashfs-root", "*.desktop"))
+	for _, m := range matches {
+		data, err := os.ReadFile(m)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "Comment=") {
+				comment := strings.TrimSpace(strings.TrimPrefix(line, "Comment="))
+				if comment != "" {
+					return strings.ReplaceAll(comment, "\n", " ")
+				}
+			}
+		}
+	}
+	return fallback
+}
+
 func desktopFilePath(appImageName string) string {
 	home, _ := os.UserHomeDir()
 	base := strings.TrimSuffix(filepath.Base(appImageName), filepath.Ext(appImageName))
@@ -333,6 +371,56 @@ func normalizeModules(mods []string) []string {
 		}
 	}
 	return out
+}
+
+
+func refreshDesktopDatabase() {
+	home, _ := os.UserHomeDir()
+	appsDir := filepath.Join(home, ".local", "share", "applications")
+	if hasCmd("update-desktop-database") {
+		_ = exec.Command("update-desktop-database", appsDir).Run()
+	}
+}
+
+func handlePickFolder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	start := expandHome(r.URL.Query().Get("start"))
+	if start == "" {
+		start = loadConfig().AppImageDir
+	}
+	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "No local desktop display detected (type the path manually when using DAH remotely)."})
+		return
+	}
+
+	desktop := strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP"))
+	var cmd *exec.Cmd
+	if strings.Contains(desktop, "kde") && hasCmd("kdialog") {
+		cmd = exec.Command("kdialog", "--getexistingdirectory", start)
+	} else if hasCmd("zenity") {
+		cmd = exec.Command("zenity", "--file-selection", "--directory", "--filename="+start+"/", "--title=Select AppImages Folder")
+	} else if hasCmd("kdialog") {
+		cmd = exec.Command("kdialog", "--getexistingdirectory", start)
+	} else {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "Install zenity or kdialog to use the folder picker, or type the path manually."})
+		return
+	}
+
+	out, err := cmd.Output()
+	if err != nil {
+		// User cancelled dialog
+		writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
+		return
+	}
+	picked := strings.TrimSpace(string(out))
+	if picked == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": picked, "cancelled": false})
 }
 
 func loadConfig() AppConfig {
@@ -863,7 +951,10 @@ func queryGitHubRelease(ctx context.Context, client *http.Client, owner, repo, p
 		if pattern != "" {
 			matched, _ = filepath.Match(pattern, a.Name)
 		}
-		if matched || strings.Contains(low, "x86_64") || strings.Contains(low, "amd64") || !strings.Contains(low, "arm") {
+		isArm := strings.Contains(low, "arm") || strings.Contains(low, "aarch64")
+		archMatch := (hostArch == "amd64" && (strings.Contains(low, "x86_64") || strings.Contains(low, "amd64") || !isArm)) ||
+			(hostArch == "arm64" && (strings.Contains(low, "aarch64") || strings.Contains(low, "arm64")))
+		if matched || archMatch {
 			if a.Name != localName && (savedTag == "" || savedTag != rel.TagName) {
 				return "update-available", origin, rel.TagName + " (" + a.Name + ")", a.BrowserDownloadURL
 			}
@@ -967,8 +1058,20 @@ func fetchAppImages(ctx context.Context, checkRemote bool) []PackageItem {
 		state, origin, newVer, dlURL := "no-metadata", "local file", "", ""
 		if checkRemote {
 			state, origin, newVer, dlURL = checkSingleAppImageUpdate(ctx, fullPath, name, info, saved)
-		} else if readAppImageUpdateInfo(fullPath) != "" || saved.SourceURL != "" || saved.GitHubRepo != "" {
-			state = "up-to-date"
+		} else {
+			if saved.GitHubRepo != "" {
+				origin = "github:" + saved.GitHubRepo
+				state = "up-to-date"
+			} else if saved.SourceURL != "" {
+				if u, err := url.Parse(saved.SourceURL); err == nil && u.Host != "" {
+					origin = u.Host
+				} else {
+					origin = "tracked URL"
+				}
+				state = "up-to-date"
+			} else if readAppImageUpdateInfo(fullPath) != "" {
+				state = "up-to-date"
+			}
 		}
 		_, desktopErr := os.Stat(desktopFilePath(name))
 		aiTitle := saved.Title
@@ -2109,7 +2212,7 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 			}
 			seenIDs[it.Name] = true
 			trending = append(trending, it)
-			if len(trending) >= 10 {
+			if len(trending) >= 24 {
 				break
 			}
 		}
@@ -2130,7 +2233,7 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 			}
 			seenIDs[it.Name] = true
 			recent = append(recent, it)
-			if len(recent) >= 10 {
+			if len(recent) >= 24 {
 				break
 			}
 		}
@@ -2153,9 +2256,72 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 		})
 	}
 
+	if len(sections) == 0 {
+		popular := []string{
+			"firefox-esr", "vlc", "gimp", "inkscape", "libreoffice",
+			"thunderbird", "obs-studio", "audacity", "bleachbit", "htop",
+			"timeshift", "gparted", "synaptic", "filezilla", "transmission-gtk",
+			"qbittorrent", "okular", "evince", "krita", "blender",
+			"kdenlive", "shotwell", "rhythmbox", "geany",
+		}
+		var aptItems []PackageItem
+		for _, pkg := range popular {
+			if instSet["apt:"+pkg] || seenIDs[pkg] {
+				continue
+			}
+			found, _ := searchPackages(ctx, pkg, "apt")
+			for _, it := range found {
+				if it.Name == pkg && !instSet["apt:"+it.Name] && !seenIDs[it.Name] {
+					seenIDs[it.Name] = true
+					aptItems = append(aptItems, it)
+					break
+				}
+			}
+			if len(aptItems) >= 12 {
+				break
+			}
+		}
+		if len(aptItems) > 0 {
+			sections = append(sections, FeaturedSection{
+				ID:       "apt-popular",
+				Title:    "Popular Debian Apps",
+				Subtitle: "Curated from your APT repositories · already-installed apps hidden",
+				Items:    aptItems,
+			})
+		}
+	}
+
 	return FeaturedResponse{
 		Sections: sections,
 	}
+}
+
+func expandSearchTerms(query string) []string {
+	qLow := strings.ToLower(strings.TrimSpace(query))
+	synonyms := map[string][]string{
+		"browser":   {"browser", "web browser"},
+		"browsers":  {"browser", "web browser"},
+		"email":     {"email", "mail client"},
+		"mail":      {"email", "mail client"},
+		"office":    {"office", "spreadsheet", "word processor"},
+		"chat":      {"chat", "messenger", "messaging"},
+		"messaging": {"chat", "messenger", "messaging"},
+		"music":     {"music", "audio player"},
+		"audio":     {"music", "audio player"},
+		"video":     {"video", "media player"},
+		"media":     {"video", "media player"},
+		"photo":     {"photo", "image editor"},
+		"image":     {"photo", "image editor"},
+		"pdf":       {"pdf", "document viewer"},
+		"notes":     {"notes", "markdown"},
+		"code":      {"code editor", "ide"},
+		"torrent":   {"torrent", "bittorrent"},
+		"vpn":       {"vpn", "wireguard"},
+	}
+	if list, ok := synonyms[qLow]; ok {
+		return list
+	}
+	return []string{query}
 }
 
 func searchPackages(ctx context.Context, query, source string) ([]PackageItem, []string) {
@@ -2163,13 +2329,25 @@ func searchPackages(ctx context.Context, query, source string) ([]PackageItem, [
 	if query == "" {
 		return nil, nil
 	}
+	terms := expandSearchTerms(query)
 	var results []PackageItem
 	var errs []string
 	instSet := installedLookup(ctx)
 	titleMap := loadAppTitleMap(ctx)
 
 	if (source == "" || source == "all" || source == "apt" || source == "custom-repo") && hasCmd("apt-cache") {
-		out, err := runShort(ctx, 25*time.Second, "apt-cache", "search", query)
+		var aptOutBuf strings.Builder
+		var err error
+		for _, term := range terms {
+			o, e := runShort(ctx, 25*time.Second, "apt-cache", "search", term)
+			if e != nil && len(o) == 0 {
+				err = e
+				continue
+			}
+			aptOutBuf.WriteString(o)
+			aptOutBuf.WriteString("\n")
+		}
+		out := aptOutBuf.String()
 		if err != nil && len(out) == 0 {
 			errs = append(errs, "apt-cache search: "+err.Error())
 		} else {
@@ -2196,7 +2374,7 @@ func searchPackages(ctx context.Context, query, source string) ([]PackageItem, [
 					Installed:   instSet["apt:"+name],
 				})
 				names = append(names, name)
-				if len(aptItems) >= 80 {
+				if len(aptItems) >= 150 {
 					break
 				}
 			}
@@ -2228,7 +2406,18 @@ func searchPackages(ctx context.Context, query, source string) ([]PackageItem, [
 			verifiedMap = fetchFlathubVerified(ctx, query)
 		}()
 
-		out, err := runShort(ctx, 25*time.Second, "flatpak", "search", "--columns=application,name,version,remotes,description", query)
+		var fpOutBuf strings.Builder
+		var err error
+		for _, term := range terms {
+			o, e := runShort(ctx, 25*time.Second, "flatpak", "search", "--columns=application,name,version,remotes,description", term)
+			if e != nil && len(o) == 0 {
+				err = e
+				continue
+			}
+			fpOutBuf.WriteString(o)
+			fpOutBuf.WriteString("\n")
+		}
+		out := fpOutBuf.String()
 		verWG.Wait()
 		if err != nil && len(out) == 0 {
 			errs = append(errs, "flatpak search: "+err.Error())
@@ -2313,6 +2502,58 @@ func searchPackages(ctx context.Context, query, source string) ([]PackageItem, [
 			}
 		}
 	}
+
+	seenRes := map[string]bool{}
+	deduped := make([]PackageItem, 0, len(results))
+	for _, it := range results {
+		key := strings.ToLower(it.Source + ":" + it.Name)
+		if seenRes[key] {
+			continue
+		}
+		seenRes[key] = true
+		deduped = append(deduped, it)
+	}
+	results = deduped
+
+	qLowSort := strings.ToLower(query)
+	rankScore := func(it PackageItem) int {
+		name := strings.ToLower(it.Name)
+		title := strings.ToLower(it.Title)
+		desc := strings.ToLower(it.Description)
+		score := 0
+		switch {
+		case name == qLowSort || title == qLowSort:
+			score = 100
+		case strings.HasPrefix(name, qLowSort) || strings.HasPrefix(title, qLowSort):
+			score = 80
+		case strings.Contains(name, qLowSort) || strings.Contains(title, qLowSort):
+			score = 50
+		case strings.Contains(desc, qLowSort):
+			score = 20
+		}
+		if it.Verified {
+			score += 5
+		}
+		if it.Installed {
+			score += 2
+		}
+		return score
+	}
+	sort.SliceStable(results, func(i, j int) bool {
+		si, sj := rankScore(results[i]), rankScore(results[j])
+		if si != sj {
+			return si > sj
+		}
+		li := strings.ToLower(results[i].Title)
+		if li == "" {
+			li = strings.ToLower(results[i].Name)
+		}
+		lj := strings.ToLower(results[j].Title)
+		if lj == "" {
+			lj = strings.ToLower(results[j].Name)
+		}
+		return li < lj
+	})
 
 	qLow := strings.ToLower(query)
 	var filtered []PackageItem
@@ -2734,10 +2975,12 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`, privStr, privStr, p
 
 		dPath := desktopFilePath(base)
 		_ = os.MkdirAll(filepath.Dir(dPath), 0o755)
-		content := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=%s\nExec=%q\nIcon=%s\nTerminal=false\nCategories=Utility;\n", dispName, fullPath, iconField)
+		comment := extractAppImageComment(fullPath, dispName+" AppImage")
+		content := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%q\nIcon=%s\nTerminal=false\nCategories=Utility;\n", dispName, comment, fullPath, iconField)
 		if err := os.WriteFile(dPath, []byte(content), 0o644); err != nil {
 			return "", nil, err
 		}
+		refreshDesktopDatabase()
 		return "echo", []string{fmt.Sprintf("Added '%s' to application menu (%s)", dispName, dPath)}, nil
 
 	case "launch-appimage":
@@ -3026,8 +3269,11 @@ exit 1`, privStr, req.Target, privStr, req.Target)
 
 		var rmOld string
 		if req.Replace != "" && filepath.Base(req.Replace) != fname {
-			oldPath := filepath.Join(dir, filepath.Base(req.Replace))
-			rmOld = fmt.Sprintf("rm -f %q\n", oldPath)
+			oldBase := filepath.Base(req.Replace)
+			oldPath := filepath.Join(dir, oldBase)
+			oldDesktop := desktopFilePath(oldBase)
+			newDesktop := desktopFilePath(fname)
+			rmOld = fmt.Sprintf("rm -f %q\nif [ -f %q ]; then sed 's|%s|%s|g' %q > %q && rm -f %q; fi\n", oldPath, oldDesktop, oldPath, dest, oldDesktop, newDesktop, oldDesktop)
 		}
 		script := fmt.Sprintf("set -e\ncurl -fL --progress-bar %q -o %q\nchmod +x %q\n%secho 'Installed AppImage to %s'", u.String(), dest, dest, rmOld, dest)
 		return "sh", []string{"-c", script}, nil
@@ -3058,6 +3304,7 @@ exit 1`, privStr, req.Target, privStr, req.Target)
 			delete(meta, base)
 			saveAppImageMeta(meta)
 			_ = os.Remove(desktopFilePath(base))
+			refreshDesktopDatabase()
 			return "rm", []string{"-fv", targetPath}, nil
 		default:
 			return "", nil, errors.New("unknown package source")
@@ -3357,6 +3604,11 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("/dah-icon.png", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(dahIconPNG)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -3374,25 +3626,108 @@ func main() {
 		_, _ = w.Write(data)
 	})
 
+	mux.HandleFunc("/api/pick-folder", handlePickFolder)
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			writeJSON(w, http.StatusOK, loadConfig())
 			return
 		}
 		if r.Method == http.MethodPost {
-			var cfg AppConfig
-			if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			var req struct {
+				AppConfig
+				CreateDir     bool `json:"createDir"`
+				MoveAppImages *bool `json:"moveAppImages"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 				return
 			}
-			if err := saveConfig(cfg); err != nil {
+			prevCfg := loadConfig()
+			oldDir := expandHome(prevCfg.AppImageDir)
+			newDir := expandHome(req.AppImageDir)
+			movedCount := 0
+
+			if newDir != "" && newDir != oldDir {
+				info, err := os.Stat(newDir)
+				if err != nil {
+					if os.IsNotExist(err) {
+						if !req.CreateDir {
+							writeJSON(w, http.StatusConflict, map[string]any{
+								"needsCreate": true,
+								"newDir":      newDir,
+								"error":       "Directory does not exist: " + newDir,
+							})
+							return
+						}
+						if err := os.MkdirAll(newDir, 0o755); err != nil {
+							writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Could not create directory: " + err.Error()})
+							return
+						}
+					} else {
+						writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+						return
+					}
+				} else if !info.IsDir() {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Path is not a directory: " + newDir})
+					return
+				}
+
+				// Check if oldDir has any .AppImage files
+				var appImages []string
+				if entries, err := os.ReadDir(oldDir); err == nil {
+					for _, e := range entries {
+						if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".appimage") {
+							appImages = append(appImages, e.Name())
+						}
+					}
+				}
+				if len(appImages) > 0 && req.MoveAppImages == nil {
+					writeJSON(w, http.StatusConflict, map[string]any{
+						"needsMoveConfirm": true,
+						"count":            len(appImages),
+						"oldDir":           oldDir,
+						"newDir":           newDir,
+					})
+					return
+				}
+				if len(appImages) > 0 && req.MoveAppImages != nil && *req.MoveAppImages {
+					for _, name := range appImages {
+						src := filepath.Join(oldDir, name)
+						dst := filepath.Join(newDir, name)
+						if err := os.Rename(src, dst); err != nil {
+							// Cross-filesystem fallback
+							if b, rerr := os.ReadFile(src); rerr == nil {
+								if werr := os.WriteFile(dst, b, 0o755); werr == nil {
+									_ = os.Remove(src)
+								}
+							}
+						}
+						dPath := desktopFilePath(name)
+						if db, err := os.ReadFile(dPath); err == nil {
+							updated := strings.ReplaceAll(string(db), src, dst)
+							_ = os.WriteFile(dPath, []byte(updated), 0o644)
+						}
+						movedCount++
+					}
+					if movedCount > 0 {
+						refreshDesktopDatabase()
+					}
+				}
+			}
+
+			if err := saveConfig(req.AppConfig); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
 			kctx, kcancel := context.WithTimeout(r.Context(), 15*time.Second)
 			evaluateKernelsAndDKMS(kctx, false)
 			kcancel()
-			writeJSON(w, http.StatusOK, loadConfig())
+			out := loadConfig()
+			writeJSON(w, http.StatusOK, map[string]any{
+				"appImageDir": out.AppImageDir,
+				"dkmsModules": out.DKMSModules,
+				"movedCount":  movedCount,
+			})
 			return
 		}
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET or POST required"})
@@ -3450,6 +3785,13 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"items":  items,
 			"errors": errs,
+		})
+	})
+
+	mux.HandleFunc("/api/sources", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{
+			"flatpak": hasCmd("flatpak"),
+			"snap":    hasCmd("snap"),
 		})
 	})
 
