@@ -266,6 +266,14 @@ func privilegePrefix() []string {
 		return nil
 	}
 	if hasCmd("sudo") {
+		if _, err := runShort(context.Background(), 3*time.Second, "sudo", "-n", "true"); err == nil {
+			return []string{"sudo", "-n"}
+		}
+	}
+	if hasCmd("pkexec") {
+		return []string{"pkexec"}
+	}
+	if hasCmd("sudo") {
 		return []string{"sudo", "-n"}
 	}
 	return nil
