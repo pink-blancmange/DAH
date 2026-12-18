@@ -2487,22 +2487,24 @@ func buildPruneOldKernelsScript(privStr string, keep int) string {
 	if keep < 2 {
 		keep = 2
 	}
-	return fmt.Sprintf(`echo "=== Kernel retention check (keeping up to %d kernels, $running always protected) ==="
+	return fmt.Sprintf(`echo "=== Kernel retention check (keeping up to %d kernels, ${running:-$(uname -r)} always protected) ==="
 held_pkgs=$(apt-mark showhold 2>/dev/null || true)
-mapfile -t imgs < <(dpkg-query -W -f='${Package}\t${Status}\n' 'linux-image-*' 2>/dev/null \
-  | awk -F'\t' '$2 ~ /install ok installed/ && $1 !~ /^linux-image-(amd64|arm64|i386|cloud-|rt-)/ {print $1}')
-if [ "${#imgs[@]}" -le %d ]; then
-  echo "Only ${#imgs[@]} versioned kernels installed; nothing to prune."
+imgs=$(dpkg-query -W -f='${Package}	${Status}
+' 'linux-image-*' 2>/dev/null \
+  | awk -F'	' '$2 ~ /install ok installed/ && $1 !~ /^linux-image-(amd64|arm64|i386|cloud-|rt-)/ {print $1}' \
+  | sort -V)
+total=$(printf '%%s\n' "$imgs" | grep -c . || true)
+if [ "$total" -le %d ]; then
+  echo "Only ${total} versioned kernels installed; nothing to prune."
 else
-  sorted_imgs=$(printf '%%s\n' "${imgs[@]}" | sort -V)
-  total=$(printf '%%s\n' "$sorted_imgs" | wc -l)
   excess=$((total - %d))
   pruned=0
-  while IFS= read -r pkg; do
+  running_k="${running:-$(uname -r)}"
+  printf '%%s\n' "$imgs" | while IFS= read -r pkg; do
     [ -z "$pkg" ] && continue
     [ "$excess" -le 0 ] && break
     kver="${pkg#linux-image-}"
-    if [ "$kver" = "$running" ]; then
+    if [ "$kver" = "$running_k" ]; then
       continue
     fi
     if printf '%%s\n' "$held_pkgs" | grep -qx "$pkg"; then
@@ -2520,8 +2522,8 @@ else
     %srm -rf "/lib/modules/${kver}" 2>/dev/null || true
     excess=$((excess - 1))
     pruned=$((pruned + 1))
-  done <<< "$sorted_imgs"
-  if [ "$pruned" -gt 0 ]; then
+  done
+  if [ "${pruned:-0}" -gt 0 ]; then
     %sapt-get autoremove -y || true
   fi
 fi`, keep, keep, keep, privStr, privStr, privStr, privStr, privStr)
@@ -2881,8 +2883,8 @@ echo "Removed kernel %s."`, kver, kver, privStr, kver, privStr, kver, kver, priv
 			kctx, kcancel := context.WithTimeout(context.Background(), 15*time.Second)
 			krep := evaluateKernelsAndDKMS(kctx, false)
 			kcancel()
-			preSteps = fmt.Sprintf(`running=$(uname -r)
-`, privStr)
+			preSteps = `running=$(uname -r)
+`
 			if krep.Available.HasUpdate && krep.Available.TargetUname != "" && pkgNameRe.MatchString(krep.Available.TargetUname) {
 				tk := krep.Available.TargetUname
 				imgPkg := "linux-image-" + tk
@@ -2913,10 +2915,11 @@ else
 fi
 `, tk, privStr, privStr, imgPkg, hdrPkg, privStr, tk, tk, tk, tk, privStr, tk, tk, privStr, tk, privStr, imgPkg, hdrPkg, privStr, privStr)
 			}
-			keepN := loadConfig().EffectiveKeepKernels()
 			pruneBlock := ""
-			if keepN > 0 {
-				pruneBlock = "\n" + buildPruneOldKernelsScript(privStr, keepN) + "\n"
+			if req.Action == "update-all" {
+				if keepN := loadConfig().EffectiveKeepKernels(); keepN > 0 {
+					pruneBlock = "\n" + buildPruneOldKernelsScript(privStr, keepN) + "\n"
+				}
 			}
 			postSteps = fmt.Sprintf(`
 if command -v dkms >/dev/null 2>&1; then
