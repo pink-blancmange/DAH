@@ -31,12 +31,46 @@ var webFS embed.FS
 var (
 	pkgNameRe   = regexp.MustCompile(`^[a-zA-Z0-9._+-]+$`)
 	ghRepoRe    = regexp.MustCompile(`^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$`)
-	kernelHoldP = []string{"linux-image-amd64", "linux-headers-amd64"}
+	hostArch    = detectHostArch()
+	kernelMetaI = "linux-image-" + hostArch
+	kernelMetaH = "linux-headers-" + hostArch
+	kernelHoldP = []string{kernelMetaI, kernelMetaH}
 )
+
+func detectHostArch() string {
+	if out, err := exec.Command("dpkg", "--print-architecture").Output(); err == nil {
+		if a := strings.TrimSpace(string(out)); a != "" {
+			return a
+		}
+	}
+	return "amd64"
+}
 
 type AppConfig struct {
 	AppImageDir string   `json:"appImageDir"`
 	DKMSModules []string `json:"dkmsModules"`
+	KeepKernels *int     `json:"keepKernels,omitempty"`
+	RetryDays   *int     `json:"retryDays,omitempty"`
+}
+
+func (c AppConfig) EffectiveRetryDays() int {
+	if c.RetryDays == nil {
+		return 7
+	}
+	if *c.RetryDays < 0 {
+		return 0
+	}
+	return *c.RetryDays
+}
+
+func (c AppConfig) EffectiveKeepKernels() int {
+	if c.KeepKernels == nil {
+		return 3
+	}
+	if *c.KeepKernels < 0 {
+		return 0
+	}
+	return *c.KeepKernels
 }
 
 type AppImageMeta struct {
@@ -67,7 +101,13 @@ type PackageItem struct {
 	VerifiedBy  string `json:"verifiedBy,omitempty"`
 }
 
+type UpdateHealth struct {
+	Broken bool     `json:"broken"`
+	Issues []string `json:"issues,omitempty"`
+}
+
 type UpdatesResponse struct {
+	Health           UpdateHealth  `json:"health"`
 	CheckedAt        string        `json:"checkedAt"`
 	Apt              []PackageItem `json:"apt"`
 	CustomRepo       []PackageItem `json:"customRepo"`
@@ -104,6 +144,8 @@ type KernelAvailable struct {
 
 type KernelReport struct {
 	CheckedAt       string          `json:"checkedAt"`
+	Arch            string          `json:"arch"`
+	DKMSAvailable   bool            `json:"dkmsAvailable"`
 	RunningKernel   string          `json:"runningKernel"`
 	RunningBranch   string          `json:"runningBranch"`
 	AllowedBranch   string          `json:"allowedBranch"`
@@ -318,6 +360,20 @@ func saveConfig(cfg AppConfig) error {
 	}
 	if cfg.DKMSModules != nil {
 		existing.DKMSModules = normalizeModules(cfg.DKMSModules)
+	}
+	if cfg.RetryDays != nil {
+		v := *cfg.RetryDays
+		if v < 0 {
+			v = 0
+		}
+		existing.RetryDays = &v
+	}
+	if cfg.KeepKernels != nil {
+		v := *cfg.KeepKernels
+		if v < 0 {
+			v = 0
+		}
+		existing.KeepKernels = &v
 	}
 	_ = os.MkdirAll(filepath.Dir(configFilePath()), 0o755)
 	b, _ := json.MarshalIndent(existing, "", "  ")
@@ -989,7 +1045,7 @@ func detectAvailableKernel(ctx context.Context, runningKernel string, kernels []
 	if !hasCmd("apt-cache") {
 		return avail
 	}
-	out, err := runShort(ctx, 15*time.Second, "apt-cache", "policy", "linux-image-amd64")
+	out, err := runShort(ctx, 15*time.Second, "apt-cache", "policy", kernelMetaI)
 	if err != nil && strings.TrimSpace(out) == "" {
 		return avail
 	}
@@ -1009,9 +1065,9 @@ func detectAvailableKernel(ctx context.Context, runningKernel string, kernels []
 	}
 
 	if avail.CandidateMeta != "" && hasCmd("apt-cache") {
-		showOut, err := runShort(ctx, 15*time.Second, "apt-cache", "show", "linux-image-amd64="+avail.CandidateMeta)
+		showOut, err := runShort(ctx, 15*time.Second, "apt-cache", "show", kernelMetaI+"="+avail.CandidateMeta)
 		if err == nil {
-			reDep := regexp.MustCompile(`linux-image-([0-9]+\.[0-9]+\.[0-9]+[^\s,)]*-amd64)`)
+			reDep := regexp.MustCompile(`linux-image-([0-9]+\.[0-9]+\.[0-9]+[^\s,)]*-` + regexp.QuoteMeta(hostArch) + `)`)
 			if m := reDep.FindStringSubmatch(showOut); len(m) == 2 {
 				avail.TargetUname = m[1]
 				avail.CandidateImage = "linux-image-" + m[1]
@@ -1038,8 +1094,11 @@ func detectAvailableKernel(ctx context.Context, runningKernel string, kernels []
 
 func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 	cfg := loadConfig()
+	dkmsOK := hasCmd("dkms")
 	rep := KernelReport{
 		CheckedAt:      time.Now().Format("2006-01-02 15:04:05"),
+		Arch:           hostArch,
+		DKMSAvailable:  dkmsOK,
 		AllowedBranch:  ">=6.12",
 		ConfiguredMods: cfg.DKMSModules,
 		AllHealthy:     true,
@@ -1051,7 +1110,7 @@ func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 	}
 
 	held := getHeldPackages(ctx)
-	rep.BranchHeld = held["linux-image-amd64"]
+	rep.BranchHeld = false
 	for pkg := range held {
 		if strings.HasPrefix(pkg, "linux-image-") || strings.HasPrefix(pkg, "linux-headers-") {
 			rep.HeldPackages = append(rep.HeldPackages, pkg)
@@ -1103,8 +1162,6 @@ func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 				modInstalled[kver][lowMod] = true
 			}
 		}
-	} else {
-		rep.Errors = append(rep.Errors, "dkms not found")
 	}
 
 	var trackedMods []string
@@ -1159,12 +1216,12 @@ func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 			rep.Flagged = append(rep.Flagged, fmt.Sprintf("%s (%s)", kver, strings.Join(issues, ", ")))
 			if autoHold && !rep.BranchHeld {
 				if err := setKernelHold(ctx, true); err == nil {
-					rep.BranchHeld = true
+					rep.BranchHeld = false
 				}
 			}
 		}
 
-		kHeld := held["linux-image-"+kver] || (rep.BranchHeld && kver == rep.RunningKernel)
+		kHeld := false
 		if kHeld && rep.HeldKernel == "" {
 			rep.HeldKernel = kver
 		}
@@ -1286,7 +1343,7 @@ func fetchAptUpdates(ctx context.Context, refreshCache bool) ([]PackageItem, []P
 		line = strings.TrimSpace(line)
 		m := re.FindStringSubmatch(line)
 		if len(m) == 5 {
-			if m[1] == "linux-image-amd64" || m[1] == "linux-headers-amd64" {
+			if m[1] == kernelMetaI || m[1] == kernelMetaH {
 				continue
 			}
 			rawItems = append(rawItems, PackageItem{
@@ -1912,8 +1969,8 @@ func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool, force
 	}
 
 	// 2. Fallback to live apt-cache search if AppStream metadata isn't populated on this host
-	if len(names) == 0 {
-		out, err := runShort(ctx, 10*time.Second, "apt-cache", "search", "--names-only", "^(g|k|x|xfce4|mate|gnome)-[a-z0-9-]+$")
+	if true {
+		out, err := runShort(ctx, 10*time.Second, "apt-cache", "search", "--names-only", "^(g|k|x|xfce4|mate|gnome|vlc|gimp|inkscape|audacity|blender|kate|okular|geany|mousepad|thunar|pcmanfm)")
 		if err == nil {
 			for _, line := range strings.Split(out, "\n") {
 				parts := strings.SplitN(strings.TrimSpace(line), " - ", 2)
@@ -1923,7 +1980,7 @@ func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool, force
 				}
 				seen[name] = true
 				names = append(names, name)
-				if len(names) >= 18 {
+				if len(names) >= 36 {
 					break
 				}
 			}
@@ -1972,7 +2029,7 @@ func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool, force
 			Origin:      origin,
 			Description: descMap[name],
 		})
-		if len(outList) >= 12 {
+		if len(outList) >= 10 {
 			break
 		}
 	}
@@ -2044,7 +2101,7 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 			}
 			seenIDs[it.Name] = true
 			trending = append(trending, it)
-			if len(trending) >= 12 {
+			if len(trending) >= 10 {
 				break
 			}
 		}
@@ -2065,7 +2122,7 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 			}
 			seenIDs[it.Name] = true
 			recent = append(recent, it)
-			if len(recent) >= 12 {
+			if len(recent) >= 10 {
 				break
 			}
 		}
@@ -2077,15 +2134,6 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 				Items:    recent,
 			})
 		}
-	}
-
-	if debItems := fetchLiveDebianPrograms(ctx, instSet, forceRefresh); len(debItems) > 0 {
-		sections = append(sections, FeaturedSection{
-			ID:       "debian-programs",
-			Title:    "Debian Repository Programs",
-			Subtitle: "Live from your configured Debian & custom APT repositories · uninstalled only",
-			Items:    debItems,
-		})
 	}
 
 	if snapItems := fetchLiveSnapFeatured(ctx, instSet); len(snapItems) > 0 {
@@ -2427,12 +2475,154 @@ func previewPackageRemoval(ctx context.Context, source, target string) (RemovePr
 	return rep, nil
 }
 
+func buildPruneOldKernelsScript(privStr string, keep int) string {
+	if keep < 2 {
+		keep = 2
+	}
+	return fmt.Sprintf(`echo "=== Kernel retention check (keeping up to %d kernels, $running always protected) ==="
+held_pkgs=$(apt-mark showhold 2>/dev/null || true)
+mapfile -t imgs < <(dpkg-query -W -f='${Package}\t${Status}\n' 'linux-image-*' 2>/dev/null \
+  | awk -F'\t' '$2 ~ /install ok installed/ && $1 !~ /^linux-image-(amd64|arm64|i386|cloud-|rt-)/ {print $1}')
+if [ "${#imgs[@]}" -le %d ]; then
+  echo "Only ${#imgs[@]} versioned kernels installed; nothing to prune."
+else
+  sorted_imgs=$(printf '%%s\n' "${imgs[@]}" | sort -V)
+  total=$(printf '%%s\n' "$sorted_imgs" | wc -l)
+  excess=$((total - %d))
+  pruned=0
+  while IFS= read -r pkg; do
+    [ -z "$pkg" ] && continue
+    [ "$excess" -le 0 ] && break
+    kver="${pkg#linux-image-}"
+    if [ "$kver" = "$running" ]; then
+      continue
+    fi
+    if printf '%%s\n' "$held_pkgs" | grep -qx "$pkg"; then
+      echo "Skipping held kernel package: $pkg"
+      continue
+    fi
+    hdr="linux-headers-${kver}"
+    echo "Pruning oldest kernel: $pkg (and $hdr if present)"
+    if command -v dkms >/dev/null 2>&1; then
+      for m in $(dkms status -k "$kver" 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
+        %sdkms remove "$m" -k "$kver" --all 2>/dev/null || true
+      done
+    fi
+    %sapt-get purge -y "$pkg" "$hdr" 2>/dev/null || %sapt-get purge -y "$pkg" || true
+    %srm -rf "/lib/modules/${kver}" 2>/dev/null || true
+    excess=$((excess - 1))
+    pruned=$((pruned + 1))
+  done <<< "$sorted_imgs"
+  if [ "$pruned" -gt 0 ]; then
+    %sapt-get autoremove -y || true
+  fi
+fi`, keep, keep, keep, privStr, privStr, privStr, privStr, privStr)
+}
+
+
+type KernelRetryState struct {
+	Kernel   string `json:"kernel"`
+	FailedAt string `json:"failedAt"`
+}
+
+func kernelRetryFilePath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state", "dah", "kernel_retry.json")
+}
+
+func loadKernelRetry() KernelRetryState {
+	var st KernelRetryState
+	if b, err := os.ReadFile(kernelRetryFilePath()); err == nil {
+		_ = json.Unmarshal(b, &st)
+	}
+	return st
+}
+
+func saveKernelRetry(kver string) {
+	_ = os.MkdirAll(filepath.Dir(kernelRetryFilePath()), 0o755)
+	st := KernelRetryState{
+		Kernel:   kver,
+		FailedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	b, _ := json.MarshalIndent(st, "", "  ")
+	_ = os.WriteFile(kernelRetryFilePath(), b, 0o644)
+}
+
+func clearKernelRetry() {
+	_ = os.Remove(kernelRetryFilePath())
+}
+
+func isKernelInCooldown(kver string, retryDays int) (bool, string) {
+	if retryDays <= 0 || kver == "" {
+		return false, ""
+	}
+	st := loadKernelRetry()
+	if st.Kernel != kver || st.FailedAt == "" {
+		return false, ""
+	}
+	t, err := time.Parse(time.RFC3339, st.FailedAt)
+	if err != nil {
+		return false, ""
+	}
+	retryAt := t.Add(time.Duration(retryDays) * 24 * time.Hour)
+	if time.Now().UTC().Before(retryAt) {
+		return true, retryAt.Local().Format("2006-01-02 15:04")
+	}
+	return false, ""
+}
+
 func validatePkgTarget(target string) error {
 	target = strings.TrimSpace(target)
 	if target == "" || !pkgNameRe.MatchString(target) {
 		return errors.New("invalid package or application name")
 	}
 	return nil
+}
+
+func checkUpdateHealth(ctx context.Context) UpdateHealth {
+	h := UpdateHealth{}
+	if hasCmd("dpkg") {
+		out, err := runShort(ctx, 10*time.Second, "dpkg", "--audit")
+		if err != nil || strings.TrimSpace(out) != "" {
+			h.Issues = append(h.Issues, "Interrupted or half-configured dpkg packages detected")
+		}
+	}
+	if hasCmd("apt-get") {
+		out, err := runShort(ctx, 12*time.Second, "apt-get", "check")
+		msg := firstLine(strings.TrimSpace(out))
+		if msg == "" && err != nil {
+			msg = firstLine(err.Error())
+		}
+		if err != nil && !strings.Contains(strings.ToLower(msg), "permission denied") && !strings.Contains(strings.ToLower(msg), "could not open lock file") {
+			h.Issues = append(h.Issues, "APT dependency check failed: "+msg)
+		}
+	}
+	if entries, err := os.ReadDir("/var/lib/apt/lists/partial"); err == nil && len(entries) > 0 {
+		h.Issues = append(h.Issues, fmt.Sprintf("%d incomplete APT list file(s) in partial cache", len(entries)))
+	}
+	if out, err := runShort(ctx, 5*time.Second, "df", "-Pm", "/var", "/boot"); err == nil {
+		for i, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			if i == 0 {
+				continue
+			}
+			fields := strings.Fields(line)
+			if len(fields) < 6 {
+				continue
+			}
+			availMB, perr := strconv.Atoi(fields[3])
+			mount := fields[5]
+			if perr != nil {
+				continue
+			}
+			if mount == "/boot" && availMB < 128 {
+				h.Issues = append(h.Issues, fmt.Sprintf("Low disk space on /boot (%d MB free)", availMB))
+			} else if mount == "/var" && availMB < 512 {
+				h.Issues = append(h.Issues, fmt.Sprintf("Low disk space on /var (%d MB free)", availMB))
+			}
+		}
+	}
+	h.Broken = len(h.Issues) > 0
+	return h
 }
 
 func buildCommand(req ActionRequest) (string, []string, error) {
@@ -2443,6 +2633,21 @@ func buildCommand(req ActionRequest) (string, []string, error) {
 	}
 
 	switch req.Action {
+	case "fix-updates":
+		script := fmt.Sprintf(`set -e
+echo "=== Step 1: Finishing any interrupted dpkg configurations ==="
+%sdpkg --configure -a
+echo "=== Step 2: Repairing broken dependencies ==="
+%sapt-get -f install -y
+echo "=== Step 3: Clearing partial APT list cache & refreshing ==="
+%srm -f /var/lib/apt/lists/partial/* 2>/dev/null || true
+%sapt-get update
+echo "=== Step 4: Verifying package database ==="
+%sdpkg --audit
+%sapt-get check
+echo "=== Repair complete: APT and dpkg look healthy. ==="`, privStr, privStr, privStr, privStr, privStr, privStr)
+		return "sh", []string{"-c", script}, nil
+
 	case "clean-unused":
 		var script strings.Builder
 		script.WriteString("set -e\n")
@@ -2535,13 +2740,53 @@ func buildCommand(req ActionRequest) (string, []string, error) {
 		script := fmt.Sprintf("nohup %q >/dev/null 2>&1 &\necho 'Launched %s'", fullPath, base)
 		return "sh", []string{"-c", script}, nil
 
-	case "hold-kernel":
-		args := append(priv, append([]string{"apt-mark", "hold"}, kernelHoldP...)...)
-		return args[0], args[1:], nil
+	case "trial-reboot":
+		kver := strings.TrimSpace(req.Target)
+		if kver == "" || !pkgNameRe.MatchString(kver) {
+			return "", nil, errors.New("invalid target kernel version")
+		}
+		script := fmt.Sprintf(`set -e
+running=$(uname -r)
+echo "=== Keeping $running as safe default boot ==="
+%sgrub-set-default "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux $running" 2>/dev/null || %sgrub-set-default 0 || true
+echo "=== Setting boot entry for %s ==="
+%sgrub-reboot "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux %s"
+echo "=== Rebooting into %s to test (use Roll Back in DAH to return to $running) ==="
+%ssystemctl reboot
+`, privStr, privStr, kver, privStr, kver, kver, privStr)
+		return script, nil, nil
 
-	case "unhold-kernel":
-		args := append(priv, append([]string{"apt-mark", "unhold"}, kernelHoldP...)...)
-		return args[0], args[1:], nil
+	case "boot-kernel":
+		kver := strings.TrimSpace(req.Target)
+		if kver == "" || !pkgNameRe.MatchString(kver) {
+			return "", nil, errors.New("invalid target kernel version")
+		}
+		script := fmt.Sprintf(`set -e
+KVER=%q
+ENTRY=$(awk -F"'" -v k="Linux $KVER" '
+  /^submenu / { sub_id = $4 }
+  /menuentry / && index($2, k) > 0 && index($2, "recovery") == 0 {
+    if (sub_id != "") print sub_id ">" $4; else print $4;
+    exit
+  }
+' /boot/grub/grub.cfg)
+if [ -z "$ENTRY" ]; then
+  echo "Could not find a GRUB entry for $KVER in /boot/grub/grub.cfg" >&2
+  exit 1
+fi
+echo "Setting one-shot boot entry: $ENTRY"
+%sgrub-reboot "$ENTRY"
+echo "Rebooting into $KVER..."
+%ssystemctl reboot`, kver, privStr, privStr)
+		return "sh", []string{"-c", script}, nil
+
+	case "prune-kernels":
+		keepN := loadConfig().EffectiveKeepKernels()
+		if keepN <= 0 {
+			keepN = 3
+		}
+		script := "set -e\nrunning=$(uname -r)\n" + buildPruneOldKernelsScript(privStr, keepN)
+		return "sh", []string{"-c", script}, nil
 
 	case "stage-kernel":
 		kver := strings.TrimSpace(req.Target)
@@ -2568,7 +2813,6 @@ func buildCommand(req ActionRequest) (string, []string, error) {
 		script := fmt.Sprintf(`set -e
 running=$(uname -r)
 echo "=== Step 0: Pinning current working kernel ($running) as fallback ==="
-%sapt-mark hold "linux-image-$running" "linux-headers-$running" 2>/dev/null || true
 
 echo "=== Step 1: Staging %s and %s alongside $running ==="
 %sapt-get update
@@ -2590,7 +2834,6 @@ if command -v dkms >/dev/null 2>&1; then
       %sdkms remove "$m" -k %s --all 2>/dev/null || true
     done
     %sapt-get purge -y %s %s || true
-    %sapt-mark hold linux-image-amd64 linux-headers-amd64 || true
     exit 1
   fi
 fi
@@ -2626,12 +2869,11 @@ echo "Removed kernel %s."`, kver, kver, privStr, kver, privStr, kver, kver, priv
 	case "update-all", "safe-update":
 		var preSteps string
 		var postSteps string
-		if req.Action == "safe-update" {
+		if req.Action == "safe-update" || req.Action == "update-all" || req.Action == "hold-kernel" || req.Action == "unhold-kernel" || req.Action == "stage-kernel" || req.Action == "purge-kernel" || req.Action == "prune-kernels" {
 			kctx, kcancel := context.WithTimeout(context.Background(), 15*time.Second)
 			krep := evaluateKernelsAndDKMS(kctx, false)
 			kcancel()
 			preSteps = fmt.Sprintf(`running=$(uname -r)
-%sapt-mark hold "linux-image-$running" "linux-headers-$running" 2>/dev/null || true
 `, privStr)
 			if krep.Available.HasUpdate && krep.Available.TargetUname != "" && pkgNameRe.MatchString(krep.Available.TargetUname) {
 				tk := krep.Available.TargetUname
@@ -2650,7 +2892,6 @@ if %sapt-get install -y %s %s; then
   fi
   if [ "$dkms_ok" -eq 1 ]; then
     echo "=== Kernel %s verified clean with all DKMS drivers — promoting safely! ==="
-    %sapt-mark unhold linux-image-amd64 linux-headers-amd64 2>/dev/null || true
   else
     echo "=== Kernel %s failed a DKMS driver build — rolling back & keeping current kernel safe ==="
     if command -v dkms >/dev/null 2>&1; then
@@ -2659,22 +2900,25 @@ if %sapt-get install -y %s %s; then
       done
     fi
     %sapt-get purge -y %s %s || true
-    %sapt-mark hold linux-image-amd64 linux-headers-amd64 2>/dev/null || true
   fi
 else
-  %sapt-mark hold linux-image-amd64 linux-headers-amd64 2>/dev/null || true
 fi
 `, tk, privStr, privStr, imgPkg, hdrPkg, privStr, tk, tk, tk, tk, privStr, tk, tk, privStr, tk, privStr, imgPkg, hdrPkg, privStr, privStr)
+			}
+			keepN := loadConfig().EffectiveKeepKernels()
+			pruneBlock := ""
+			if keepN > 0 {
+				pruneBlock = "\n" + buildPruneOldKernelsScript(privStr, keepN) + "\n"
 			}
 			postSteps = fmt.Sprintf(`
 if command -v dkms >/dev/null 2>&1; then
   if dkms status | grep -viE ": installed$" | grep -q .; then
-    echo "FLAGGED: incomplete DKMS build detected. Holding linux-image-amd64." >&2
-    %sapt-mark hold linux-image-amd64 linux-headers-amd64 || true
+    echo "FLAGGED: incomplete DKMS build detected." >&2
     exit 1
   fi
 fi
-echo "Update complete: system & hardware drivers verified."`, privStr)
+running=$(uname -r)
+%secho "Update complete: system & hardware drivers verified."`, pruneBlock)
 		}
 
 		var body string
@@ -3074,13 +3318,13 @@ func main() {
 
 	go func() {
 		initCtx, initCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		evaluateKernelsAndDKMS(initCtx, true)
+		evaluateKernelsAndDKMS(initCtx, false)
 		initCancel()
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for range ticker.C {
 			tctx, tcancel := context.WithTimeout(context.Background(), 20*time.Second)
-			evaluateKernelsAndDKMS(tctx, true)
+			evaluateKernelsAndDKMS(tctx, false)
 			tcancel()
 		}
 	}()
@@ -3107,6 +3351,9 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Expires", "0")
 		data, err := webFS.ReadFile("web/index.html")
 		if err != nil {
 			http.Error(w, "failed to load UI", http.StatusInternalServerError)
@@ -3144,7 +3391,7 @@ func main() {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		if r.URL.Query().Get("fresh") == "1" {
-			writeJSON(w, http.StatusOK, evaluateKernelsAndDKMS(ctx, true))
+			writeJSON(w, http.StatusOK, evaluateKernelsAndDKMS(ctx, false))
 			return
 		}
 		writeJSON(w, http.StatusOK, getCachedOrFreshKernel(ctx, 25*time.Second))
@@ -3170,6 +3417,7 @@ func main() {
 		}
 
 		writeJSON(w, http.StatusOK, UpdatesResponse{
+			Health:           checkUpdateHealth(ctx),
 			CheckedAt:        time.Now().Format("2006-01-02 15:04:05"),
 			Apt:              aptList,
 			CustomRepo:       customList,

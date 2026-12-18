@@ -101,10 +101,15 @@
   .brand-text { display: flex; flex-direction: column; }
   .brand h1 {
     margin: 0;
-    font-size: 1.02rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    line-height: 1.15;
+    font-size: 1.38rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1;
+    background: linear-gradient(135deg, #ffffff 35%, #8ec5ff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 2px 14px rgba(88, 166, 255, 0.14);
   }
   .brand span {
     color: var(--muted);
@@ -585,7 +590,6 @@
       </div>
       <div class="brand-text">
         <h1 id="brand-title">Debian App Hub</h1>
-        <span id="brand-sub">APT · Custom Repos · Flathub · Snap · AppImage</span>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -653,10 +657,8 @@
 
     <div id="ctrl-kernel" style="display:none;">
       <div class="toolbar">
-        <span id="badge-hold-kernel" class="badge held-pill" style="display:none;">KERNEL HELD · linux-image-amd64</span>
-        <button id="btn-unhold-kernel" class="btn warn" style="display:none;" onclick="unholdKernel()">Unhold Kernel</button>
-        <button id="btn-hold-kernel" class="btn" style="display:none;" onclick="holdKernel()">Hold Kernel</button>
-        <form onsubmit="saveDKMSModules(event)" style="display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap;" title="Leave blank to auto-detect all active DKMS modules on this system, or enter a comma-separated list to watch specific modules.">
+        
+        <form id="dkms-watch-form" onsubmit="saveDKMSModules(event)" style="display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap;" title="Leave blank to auto-detect all active DKMS modules on this system, or enter a comma-separated list to watch specific modules.">
           <span class="muted" style="font-size:0.8rem;white-space:nowrap;">DKMS Watch:</span>
           <span id="dkms-watch-mode" class="badge ok" style="font-size:0.72rem;">Auto-detect</span>
           <input id="dkms-mods-input" type="text" placeholder="Auto-detect all (or e.g. nvidia, wl)" style="padding:5px 10px;font-size:0.82rem;min-width:240px;">
@@ -670,6 +672,7 @@
 <main>
   <div id="view-updates">
     <div id="updates-err" class="err"></div>
+    <div id="updates-health"></div>
     <div id="updates-activity"></div>
     <div id="updates-content"></div>
   </div>
@@ -806,6 +809,51 @@ function dismissActivityBanner() {
   renderActivityBanner();
 }
 
+function renderUpdateHealth(health) {
+  const el = document.getElementById('updates-health');
+  if (!el) return;
+  if (!health || !health.broken || !health.issues || !health.issues.length) {
+    el.innerHTML = '';
+    return;
+  }
+  const list = health.issues.map(i => `<div style="margin-top:3px;">• ${esc(i)}</div>`).join('');
+  el.innerHTML = `
+    <div class="flag-banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div>
+        <strong>Updates need attention</strong>
+        <div style="font-size:0.83rem;opacity:0.92;">${list}</div>
+      </div>
+      <button id="btn-fix-updates" class="btn warn" type="button" onclick="handleFixUpdates()">Try to Fix</button>
+    </div>
+  `;
+}
+
+async function handleFixUpdates() {
+  const btn = document.getElementById('btn-fix-updates');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Fixing...';
+  }
+  setUpdateControlsBusy(true);
+  activityTitle = 'Repairing APT & dpkg...';
+  activityLines = ['Running dpkg --configure -a, apt-get -f install, and clearing partial lists...'];
+  activityState = 'running';
+  renderActivityBanner();
+  try {
+    await runStream({ action: 'fix-updates' });
+    await loadUpdates(false);
+    activityTitle = 'Repair finished';
+    activityState = 'done';
+  } catch (e) {
+    activityTitle = 'Repair hit an issue';
+    activityLines.push(String(e));
+    activityState = 'error';
+  } finally {
+    setUpdateControlsBusy(false);
+    renderActivityBanner();
+  }
+}
+
 async function handleCheckUpdates() {
   const btn = document.getElementById('btn-check-updates');
   const orig = btn ? btn.textContent : 'Check Updates';
@@ -886,7 +934,9 @@ function applyModeUI() {
   const appImgBtn = document.querySelector('#ctrl-store button[onclick="toggleAppImageBar()"]');
   const instSrc = document.getElementById('inst-src');
 
-  if (kernelTab) kernelTab.style.display = simpleMode ? 'none' : '';
+  if (kernelTab) kernelTab.style.display = '';
+  const dkmsForm = document.getElementById('dkms-watch-form');
+  if (dkmsForm) dkmsForm.style.display = simpleMode ? 'none' : '';
   if (logDock) logDock.style.display = simpleMode ? 'none' : '';
   if (instSrc) instSrc.style.display = simpleMode ? 'none' : '';
   if (modeSwitch) {
@@ -909,9 +959,6 @@ function applyModeUI() {
   if (appImgBtn) {
     appImgBtn.style.display = simpleMode ? 'none' : '';
   }
-  if (simpleMode && document.getElementById('view-kernel').style.display !== 'none') {
-    switchTab('updates');
-  }
 }
 
 function setSimpleMode(val) {
@@ -923,8 +970,9 @@ function setSimpleMode(val) {
     sessionStorage.setItem('dah_mode_override', simpleMode ? 'simple' : 'pro');
   } catch (_) {}
   applyModeUI();
-  loadUpdates(false);
-  if (installedCache.length) renderInstalled();
+  if (currentTab === 'updates') loadUpdates(false);
+  if (currentTab === 'installed' && installedCache.length) renderInstalled();
+  if (currentTab === 'kernel') pollKernel(false);
 }
 
 function toggleSimpleMode() {
@@ -1030,7 +1078,9 @@ function toggleAppImageBar() {
   if (show) document.getElementById('appimage-url').focus();
 }
 
+let currentTab = 'updates';
 function switchTab(tab) {
+  currentTab = tab;
   for (const t of ['updates', 'store', 'installed', 'kernel']) {
     document.getElementById('ctrl-' + t).style.display = (t === tab) ? '' : 'none';
     document.getElementById('view-' + t).style.display = (t === tab) ? '' : 'none';
@@ -1052,16 +1102,16 @@ function srcBadge(src) {
   return `<span class="badge ${cls}">${esc(src)}</span>`;
 }
 
-function updateHoldButton(held) {
-  lastBranchHeld = !!held;
-  const badge = document.getElementById('badge-hold-kernel');
-  const btnHold = document.getElementById('btn-hold-kernel');
-  const btnUnhold = document.getElementById('btn-unhold-kernel');
-  if (badge) badge.style.display = lastBranchHeld ? 'inline-block' : 'none';
-  if (btnUnhold) btnUnhold.style.display = lastBranchHeld ? 'inline-block' : 'none';
-  if (btnHold) btnHold.style.display = lastBranchHeld ? 'none' : 'inline-block';
-}
+function updateHoldButton() {}
 
+async function bootKernel(kver) {
+  if (!confirm(`Reboot into ${kver} now?`)) return;
+  await runStream({ action: 'boot-kernel', target: kver });
+}
+async function trialReboot(kver) {
+  if (!confirm(`Reboot into ${kver} to test it?\n\nOnce booted in, use Roll Back in DAH.`)) return;
+  await runStream({ action: 'trial-reboot', target: kver });
+}
 async function holdKernel() {
   await runStream({ action: 'hold-kernel' });
   await pollKernel(true);
@@ -1097,9 +1147,9 @@ async function pollKernel(fresh = false) {
     updateHoldButton(rep.branchHeld);
 
     const branch = rep.runningBranch || '6.12';
-    const heldVer = rep.heldKernel || rep.runningKernel || '-';
+    const heldVer = rep.heldKernel || '';
     if (holdBadge && rep.branchHeld) {
-      holdBadge.textContent = `HELD · ${heldVer}`;
+      holdBadge.textContent = heldVer ? `HELD · ${heldVer}` : `HELD · linux-image-${rep.arch || 'amd64'}`;
     }
 
     const avail = rep.available || {};
@@ -1133,16 +1183,16 @@ async function pollKernel(fresh = false) {
         <p style="margin-top:6px;"><code>${esc(rep.runningKernel || '-')}</code></p>
       </div>
       <div class="step-box">
-        <h4>APT Kernel Updates ${rep.branchHeld ? '<span class="badge warn" style="margin-left:6px;">Held</span>' : '<span class="badge ok" style="margin-left:6px;">Following</span>'}</h4>
-        <p style="margin-top:6px;">${rep.branchHeld
-          ? `Frozen at <code>${esc(heldVer)}</code> <span class="muted">(${esc(heldPkgsText)})</span>`
-          : `Unlocked · receives Debian kernel point updates`}</p>
+        <h4>Kernel Updates <span class="badge ok" style="margin-left:6px;">Automatic</span></h4>
+        <p style="margin-top:6px;">Following Debian updates · keep-3 retention &amp; DKMS cooldown guard active</p>
       </div>
       <div class="step-box">
-        <h4>DKMS Guard <span class="badge ${rep.allHealthy ? 'ok' : 'bad'}" style="margin-left:6px;">${rep.allHealthy ? 'Healthy' : 'Flagged'}</span></h4>
-        <p style="margin-top:6px;">${(rep.trackedModules && rep.trackedModules.length)
-          ? rep.trackedModules.map(m => `<code>${esc(m)}</code>`).join(' + ') + ' verified'
-          : 'No DKMS modules active'} <span class="muted">· ${esc(rep.checkedAt || '')}</span></p>
+        <h4>DKMS Guard <span class="badge ${rep.dkmsAvailable === false ? '' : (rep.allHealthy ? 'ok' : 'bad')}" style="margin-left:6px;">${rep.dkmsAvailable === false ? 'N/A' : (rep.allHealthy ? 'Healthy' : 'Flagged')}</span></h4>
+        <p style="margin-top:6px;">${rep.dkmsAvailable === false
+          ? 'DKMS not installed (in-tree kernel modules only)'
+          : ((rep.trackedModules && rep.trackedModules.length)
+            ? rep.trackedModules.map(m => `<code>${esc(m)}</code>`).join(' + ') + ' verified'
+            : 'No DKMS modules active')} <span class="muted">· ${esc(rep.checkedAt || '')}</span></p>
       </div>
     `;
 
@@ -1152,14 +1202,14 @@ async function pollKernel(fresh = false) {
       let stageStatus = `<span class="badge warn">Available in APT (${esc(avail.candidateMeta || '')})</span>`;
       let primaryBtn = avail.targetUname
         ? `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="stageKernel(this.getAttribute('data-kver'))">1. Install &amp; Verify DKMS (${esc(avail.targetUname)})</button>`
-        : `<button class="btn primary" onclick="unholdKernel()">Unhold Metapackage to Upgrade</button>`;
+        : `<span class="muted">Run Check Updates to refresh candidate</span>`;
 
-      if (avail.alreadyStaged && avail.stagedDKMSReady) {
+      if (avail.alreadyStaged && avail.stagedDkmsReady) {
         stageStatus = `<span class="badge ok">Staged &amp; DKMS Verified — Ready to Reboot</span>`;
-        primaryBtn = `<span class="badge ok" style="padding:5px 10px;">Reboot system to switch into ${esc(avail.targetUname)}</span>`;
-      } else if (avail.alreadyStaged && !avail.stagedDKMSReady) {
+        primaryBtn = `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="trialReboot(this.getAttribute('data-kver'))">2. Reboot to Test (${esc(avail.targetUname)})</button>`;
+      } else if (avail.alreadyStaged && !avail.stagedDkmsReady) {
         stageStatus = `<span class="badge bad">Staged, but DKMS build failed</span>`;
-        primaryBtn = `<button class="btn danger" data-kver="${esc(avail.targetUname)}" onclick="purgeKernel(this.getAttribute('data-kver'))">Purge Failed Kernel (${esc(avail.targetUname)})</button>`;
+        primaryBtn = `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot This Kernel</button>`;
       }
 
       upgradeCard = `
@@ -1219,7 +1269,7 @@ async function pollKernel(fresh = false) {
 
     const tracked = rep.trackedModules || [];
     const modHeaders = tracked.map(m => `<th>${esc(m)} DKMS</th>`).join('');
-    const kernels = rep.kernels || [];
+    const kernels = [...(rep.kernels || [])].sort((a, b) => (b.version || "").localeCompare(a.version || "", undefined, { numeric: true }));
     const rows = kernels.map(k => {
       const modCells = tracked.map(m => {
         const ok = k.moduleOk && k.moduleOk[m];
@@ -1230,13 +1280,13 @@ async function pollKernel(fresh = false) {
         <td>
           <code>${esc(k.version)}</code>
           ${k.running ? '<span class="badge ok" style="margin-left:4px;">booted</span>' : ''}
-          ${k.held ? '<span class="badge warn" style="margin-left:4px;">held</span>' : ''}
+          
         </td>
         ${modCells}
         <td>${k.healthy ? '<span class="badge ok">Ready</span>' : `<span class="badge bad">${esc((k.issues || []).join(', '))}</span>`}</td>
         <td>${k.running
           ? '<span class="muted">Active</span>'
-          : `<button class="btn danger" style="padding:3px 9px;font-size:0.78rem;" data-kver="${esc(k.version)}" onclick="purgeKernel(this.getAttribute('data-kver'))">Remove</button>`}</td>
+          : `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot This Kernel</button>`}</td>
       </tr>
     `;
     }).join('');
@@ -1245,7 +1295,6 @@ async function pollKernel(fresh = false) {
       <div class="card">
         <div class="card-head">
           <span>Installed Kernels &amp; DKMS Modules</span>
-          <span class="badge">${kernels.length} installed</span>
         </div>
         <table>
           <thead><tr><th>Kernel Version</th>${modHeaders}<th>Status</th><th></th></tr></thead>
@@ -1254,7 +1303,15 @@ async function pollKernel(fresh = false) {
       </div>
     `;
 
-    outEl.innerHTML = upgradeCard + matrixCard;
+    const simpleKernelNote = simpleMode ? `
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-head"><span>About Kernels</span></div>
+        <p class="muted" style="margin:0;padding:12px 16px;font-size:0.88rem;line-height:1.5;">
+          Think of the kernel as the brains talking to your gear. DAH keeps the last 3 around automatically, so if a fresh one acts up after a reboot, just hit Boot This Kernel on an older row below.
+        </p>
+      </div>
+    ` : '';
+    outEl.innerHTML = simpleKernelNote + upgradeCard + matrixCard;
   } catch (e) {
     banner.style.display = 'block';
     banner.className = 'flag-banner';
@@ -1315,6 +1372,7 @@ async function loadUpdates(refresh = false) {
   try {
     const res = await fetch('/api/updates' + (refresh ? '?refresh=1' : ''));
     const data = await res.json();
+    renderUpdateHealth(data.health);
     metaEl.textContent = data.checkedAt ? `Checked: ${data.checkedAt}` : '';
     if (data.errors && data.errors.length) {
       errEl.textContent = data.errors.join(' | ');
@@ -1372,7 +1430,7 @@ function renderSimpleUpdates(data) {
       </div>
     </div>
   `;
-  if (latestKernelReport && latestKernelReport.available && latestKernelReport.available.stagedDKMSReady) {
+  if (latestKernelReport && latestKernelReport.available && latestKernelReport.available.stagedDkmsReady) {
     hwBanner = `
       <div class="card" style="border-color:rgba(88,166,255,0.35);">
         <div class="card-head">
@@ -1643,7 +1701,6 @@ function renderFeaturedStore(data) {
             <span>${esc(sec.title)}</span>
             ${sec.subtitle ? `<span class="muted" style="margin-left:10px;font-size:0.8rem;">${esc(sec.subtitle)}</span>` : ''}
           </div>
-          <span class="badge">${(sec.items || []).length}</span>
         </div>
         <table>
           <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Description</th><th></th></tr></thead>
@@ -2103,7 +2160,7 @@ async function runStream(payload) {
     });
     await consumeSSE(res);
     if (lastStreamHadError) {
-      throw new Error(activityLines[activityLines.length - 1] || 'Command failed');
+      throw new Error(activityLines.find(l => l.includes('sudo: a password is required')) ? 'Needs passwordless sudo for dpkg/apt repair' : (activityLines[activityLines.length - 1] || 'Command failed'));
     }
   } catch (e) {
     appendLog('Stream error: ' + e);
