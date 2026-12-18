@@ -7,3 +7,7 @@ dist/
 
 # Release artifacts / local duplicates
 *.deb
+
+# Release artifacts / local duplicates
+*.deb
+/dah-icon.png
