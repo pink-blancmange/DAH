@@ -34,10 +34,10 @@ Passwordless `sudo` isn't recommended for most public or desktop installs; only 
 
 ### Option 1: Debian Package (`.deb`) — Recommended
 
-Download `dah_0.6.0_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
+Download `dah_0.6.1_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
 
 ```bash
-sudo apt install ./dah_0.6.0_amd64.deb
+sudo apt install ./dah_0.6.1_amd64.deb
 ```
 After installing, either launch Debian App Hub from your app menu (it starts the background service automatically) or run:
 
