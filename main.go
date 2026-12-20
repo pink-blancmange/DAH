@@ -3073,15 +3073,26 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 		if kver == "" || !pkgNameRe.MatchString(kver) {
 			return "", nil, errors.New("invalid target kernel version")
 		}
-		script := fmt.Sprintf(`set -e
+		script := fmt.Sprintf(`set -euo pipefail
 running=$(uname -r)
-echo "=== Keeping $running as safe default boot ==="
-grub-set-default "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux $running" 2>/dev/null || grub-set-default 0 || true
-echo "=== Setting boot entry for %s ==="
-grub-reboot "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux %s"
-echo "=== Rebooting into %s to test (use Roll Back in DAH to return to $running) ==="
+KVER=%q
+ENTRY=$(awk -v k="$KVER" '
+  /menuentry / && $0 ~ k {
+    if (match($0, /'''[^''']+'''/)) {
+      print substr($0, RSTART+1, RLENGTH-2)
+      exit
+    }
+  }
+' /boot/grub/grub.cfg)
+if [ -z "$ENTRY" ]; then
+  echo "Could not find a GRUB entry for $KVER in /boot/grub/grub.cfg" >&2
+  exit 1
+fi
+echo "=== One-shot trial boot: $KVER (default stays $running; manual rollback via GRUB/boot-kernel if needed) ==="
+grub-reboot "$ENTRY"
+echo "=== Rebooting into $KVER ==="
 systemctl reboot
-`, kver, kver, kver)
+`, kver)
 		return wrapPrivilegedScript(script)
 
 	case "boot-kernel":

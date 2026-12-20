@@ -1725,6 +1725,18 @@
     border-left-width: 1px !important;
   }
 
+
+  /* --- Neutralize progress banner borders across all themes --- */
+  .progress-banner.done,
+  .progress-banner.err-state,
+  :root[data-theme="grey"] .progress-banner.done,
+  :root[data-theme="grey"] .progress-banner.err-state,
+  :root[data-theme="black"] .progress-banner.done,
+  :root[data-theme="black"] .progress-banner.err-state {
+    border: 1px solid var(--border) !important;
+    border-left: 1px solid var(--border) !important;
+  }
+
 </style>
 
 <style id="dah-drag-handle-css">
@@ -2521,7 +2533,7 @@ async function bootKernel(kver) {
   await runStream({ action: 'boot-kernel', target: kver });
 }
 async function trialReboot(kver) {
-  if (!confirm(`Reboot into ${kver} to test it?\n\nOnce booted in, use Roll Back in DAH.`)) return;
+  if (!confirm(`Reboot into ${kver} to test it?\n\nOne-shot GRUB reboot only (default stays unchanged). If it misbehaves, reboot back to your previous kernel.`)) return;
   await runStream({ action: 'trial-reboot', target: kver });
 }
 async function holdKernel() {
@@ -2596,7 +2608,7 @@ async function pollKernel(fresh = false) {
       </div>
       <div class="step-box">
         <h4>Kernel Updates <span class="badge ok" style="margin-left:6px;">Automatic</span></h4>
-        <p style="margin-top:6px;">Following Debian updates · keep-3 retention &amp; DKMS cooldown guard active</p>
+        <p style="margin-top:6px;">Keeps the 3 newest kernels</p>
       </div>
       <div class="step-box">
         <h4>DKMS Guard <span class="badge ${rep.dkmsAvailable === false ? '' : (rep.allHealthy ? 'ok' : 'bad')}" style="margin-left:6px;">${rep.dkmsAvailable === false ? 'N/A' : (rep.allHealthy ? 'Healthy' : 'Flagged')}</span></h4>
@@ -2621,7 +2633,7 @@ async function pollKernel(fresh = false) {
         primaryBtn = `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="trialReboot(this.getAttribute('data-kver'))">2. Reboot to Test (${esc(avail.targetUname)})</button>`;
       } else if (avail.alreadyStaged && !avail.stagedDkmsReady) {
         stageStatus = `<span class="badge bad">Staged, but DKMS build failed</span>`;
-        primaryBtn = `<button class="btn warn" type="button" onclick="bootKernel('${esc(avail.targetUname || '')}')" title="One-shot reboot into this kernel via GRUB">Boot This Kernel</button>`;
+        primaryBtn = `<label class="muted" style="display:inline-flex;align-items:center;gap:6px;margin-right:8px;"><input type="checkbox" onchange="this.closest('.card').querySelector('.force-boot-btn').disabled = !this.checked"> I know what I'm doing</label><button class="btn warn force-boot-btn" type="button" disabled onclick="bootKernel('${esc(avail.targetUname || '')}')" title="One-shot reboot into this kernel via GRUB despite DKMS failure">Boot Once (Next Reboot)</button>`;
       }
 
       upgradeCard = `
@@ -2698,7 +2710,7 @@ async function pollKernel(fresh = false) {
         <td>${k.healthy ? '<span class="badge ok">Ready</span>' : `<span class="badge bad">${esc((k.issues || []).join(', '))}</span>`}</td>
         <td>${k.running
           ? '<span class="muted">Active</span>'
-          : `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot This Kernel</button>`}</td>
+          : `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot Once (Next Reboot)</button>`}</td>
       </tr>
     `;
     }).join('');
@@ -2719,7 +2731,7 @@ async function pollKernel(fresh = false) {
       <div class="card" style="margin-bottom:12px;">
         <div class="card-head"><span>About Kernels</span></div>
         <p class="muted" style="margin:0;padding:12px 16px;font-size:0.88rem;line-height:1.5;">
-          Think of the kernel as the brains talking to your gear. DAH keeps the last 3 around automatically, so if a fresh one acts up after a reboot, just hit Boot This Kernel on an older row below.
+          Keeps the 3 newest kernels automatically. If a new one misbehaves, use Boot Once (Next Reboot) on an older row—it uses GRUB one-shot so a later reboot returns to your default.
         </p>
       </div>
     ` : '';
