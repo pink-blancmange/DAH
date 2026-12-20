@@ -259,6 +259,18 @@ var (
 	lastKernel KernelReport
 )
 
+func findDKMS() string {
+	if p, err := exec.LookPath("dkms"); err == nil && p != "" {
+		return p
+	}
+	for _, cand := range []string{"/usr/sbin/dkms", "/sbin/dkms"} {
+		if fi, err := os.Stat(cand); err == nil && !fi.IsDir() {
+			return cand
+		}
+	}
+	return ""
+}
+
 func hasCmd(name string) bool {
 	_, err := exec.LookPath(name)
 	return err == nil
@@ -276,10 +288,37 @@ func privilegePrefix() []string {
 	if hasCmd("pkexec") {
 		return []string{"pkexec"}
 	}
-	if hasCmd("sudo") {
-		return []string{"sudo", "-n"}
-	}
 	return nil
+}
+
+func needsRoot() bool {
+	return os.Geteuid() != 0
+}
+
+func wrapPrivilegedScript(script string) (string, []string, error) {
+	script = "export DEBIAN_FRONTEND=noninteractive\n" + script
+	if !needsRoot() {
+		return "sh", []string{"-c", script}, nil
+	}
+	priv := privilegePrefix()
+	if len(priv) == 0 {
+		return "", nil, errors.New("root privileges required: configure passwordless sudo or install pkexec (policykit-1)")
+	}
+	args := append(append([]string(nil), priv[1:]...), "sh", "-c", script)
+	return priv[0], args, nil
+}
+
+func wrapPrivilegedCmd(cmd string, cmdArgs ...string) (string, []string, error) {
+	if !needsRoot() {
+		return cmd, cmdArgs, nil
+	}
+	priv := privilegePrefix()
+	if len(priv) == 0 {
+		return "", nil, errors.New("root privileges required: configure passwordless sudo or install pkexec (policykit-1)")
+	}
+	args := append(append([]string(nil), priv[1:]...), cmd)
+	args = append(args, cmdArgs...)
+	return priv[0], args, nil
 }
 
 func configFilePath() string {
@@ -435,6 +474,8 @@ func loadConfig() AppConfig {
 				cfg.AppImageDir = expandHome(disk.AppImageDir)
 			}
 			cfg.DKMSModules = normalizeModules(disk.DKMSModules)
+			cfg.KeepKernels = disk.KeepKernels
+			cfg.RetryDays = disk.RetryDays
 		}
 	}
 	_ = os.MkdirAll(cfg.AppImageDir, 0o755)
@@ -1141,13 +1182,15 @@ func setKernelHold(ctx context.Context, hold bool) error {
 	if !hasCmd("apt-mark") {
 		return errors.New("apt-mark not found")
 	}
-	priv := privilegePrefix()
 	verb := "unhold"
 	if hold {
 		verb = "hold"
 	}
-	args := append(priv, append([]string{"apt-mark", verb}, kernelHoldP...)...)
-	_, err := runShort(ctx, 15*time.Second, args[0], args[1:]...)
+	bin, args, err := wrapPrivilegedCmd("apt-mark", append([]string{verb}, kernelHoldP...)...)
+	if err != nil {
+		return err
+	}
+	_, err = runShort(ctx, 15*time.Second, bin, args...)
 	return err
 }
 
@@ -1205,7 +1248,8 @@ func detectAvailableKernel(ctx context.Context, runningKernel string, kernels []
 
 func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 	cfg := loadConfig()
-	dkmsOK := hasCmd("dkms")
+	dkmsBin := findDKMS()
+	dkmsOK := dkmsBin != ""
 	rep := KernelReport{
 		CheckedAt:      time.Now().Format("2006-01-02 15:04:05"),
 		Arch:           hostArch,
@@ -1221,18 +1265,18 @@ func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 	}
 
 	held := getHeldPackages(ctx)
-	rep.BranchHeld = false
 	for pkg := range held {
 		if strings.HasPrefix(pkg, "linux-image-") || strings.HasPrefix(pkg, "linux-headers-") {
 			rep.HeldPackages = append(rep.HeldPackages, pkg)
 		}
 	}
 	sort.Strings(rep.HeldPackages)
+	rep.BranchHeld = held[kernelMetaI] || held[kernelMetaH]
 
 	modInstalled := map[string]map[string]bool{}
 	detectedModsSet := map[string]bool{}
-	if hasCmd("dkms") {
-		out, err := runShort(ctx, 15*time.Second, "dkms", "status")
+	if dkmsBin != "" {
+		out, err := runShort(ctx, 15*time.Second, dkmsBin, "status")
 		if err != nil && strings.TrimSpace(out) == "" {
 			rep.Errors = append(rep.Errors, "dkms status: "+firstLine(err.Error()))
 		}
@@ -1327,12 +1371,12 @@ func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 			rep.Flagged = append(rep.Flagged, fmt.Sprintf("%s (%s)", kver, strings.Join(issues, ", ")))
 			if autoHold && !rep.BranchHeld {
 				if err := setKernelHold(ctx, true); err == nil {
-					rep.BranchHeld = false
+					rep.BranchHeld = true
 				}
 			}
 		}
 
-		kHeld := false
+		kHeld := held["linux-image-"+kver] || held["linux-headers-"+kver]
 		if kHeld && rep.HeldKernel == "" {
 			rep.HeldKernel = kver
 		}
@@ -1437,9 +1481,10 @@ func fetchAptUpdates(ctx context.Context, refreshCache bool) ([]PackageItem, []P
 		return nil, nil, "apt not found"
 	}
 	if refreshCache {
-		priv := privilegePrefix()
-		if len(priv) > 0 {
-			_, _ = runShort(ctx, 40*time.Second, priv[0], append(priv[1:], "apt-get", "update")...)
+		if bin, args, err := wrapPrivilegedCmd("apt-get", "update"); err == nil {
+			if out, uerr := runShort(ctx, 40*time.Second, bin, args...); uerr != nil {
+				return nil, nil, "apt-get update: " + firstLine(strings.TrimSpace(out)+uerr.Error())
+			}
 		}
 	}
 	out, err := runShort(ctx, 30*time.Second, "apt", "list", "--upgradable")
@@ -1727,6 +1772,10 @@ func isProtectedAptPkg(pkg, ess, prio string) bool {
 		"firmware-", "nvidia-", "broadcom-sta", "xserver-xorg-video-",
 		"systemd", "dbus", "gvfs", "polkit", "policykit", "network-manager",
 		"xfce4-session", "xfce4-panel", "xfce4-settings", "xfwm4", "xfdesktop4",
+		"gnome-shell", "gnome-session", "gnome-control-center", "mutter",
+		"plasma-desktop", "plasma-workspace", "kwin-", "systemsettings",
+		"cinnamon", "nemo", "muffin",
+		"mate-desktop", "mate-session-manager", "mate-panel", "marco",
 	} {
 		if strings.HasPrefix(p, pre) {
 			return true
@@ -1734,7 +1783,8 @@ func isProtectedAptPkg(pkg, ess, prio string) bool {
 	}
 	switch p {
 	case "apt", "dpkg", "base-files", "base-passwd", "dkms", "dah", "wl", "udev",
-		"intel-microcode", "amd64-microcode", "lightdm", "gdm3", "sddm", "xterm":
+		"intel-microcode", "amd64-microcode", "lightdm", "gdm3", "sddm", "xterm",
+		"gnome-terminal", "konsole", "mate-terminal", "xfce4-terminal":
 		return true
 	}
 	return false
@@ -1766,8 +1816,19 @@ func detectDesktopAppPackages(ctx context.Context) (map[string]bool, map[string]
 	if len(desktopFiles) == 0 || !hasCmd("dpkg-query") {
 		return pkgs, bestTitle
 	}
-	args := append([]string{"-S"}, desktopFiles...)
-	if out, err := runShort(ctx, 10*time.Second, "dpkg-query", args...); err == nil {
+	var combinedOut strings.Builder
+	for i := 0; i < len(desktopFiles); i += 40 {
+		end := i + 40
+		if end > len(desktopFiles) {
+			end = len(desktopFiles)
+		}
+		args := append([]string{"-S"}, desktopFiles[i:end]...)
+		if chunkOut, err := runShort(ctx, 10*time.Second, "dpkg-query", args...); err == nil {
+			combinedOut.WriteString(chunkOut)
+			combinedOut.WriteByte('\n')
+		}
+	}
+	if out := combinedOut.String(); out != "" {
 		for _, line := range strings.Split(out, "\n") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) != 2 {
@@ -1787,6 +1848,25 @@ func detectDesktopAppPackages(ctx context.Context) (map[string]bool, map[string]
 						bestTitle[clean] = title
 					}
 				}
+			}
+		}
+	}
+	for _, lo := range []struct {
+		pkg   string
+		file  string
+		title string
+	}{
+		{"libreoffice-writer", "/usr/share/applications/libreoffice-writer.desktop", "LibreOffice Writer"},
+		{"libreoffice-calc", "/usr/share/applications/libreoffice-calc.desktop", "LibreOffice Calc"},
+		{"libreoffice-impress", "/usr/share/applications/libreoffice-impress.desktop", "LibreOffice Impress"},
+		{"libreoffice-draw", "/usr/share/applications/libreoffice-draw.desktop", "LibreOffice Draw"},
+		{"libreoffice-math", "/usr/share/applications/libreoffice-math.desktop", "LibreOffice Math"},
+		{"libreoffice-base", "/usr/share/applications/libreoffice-base.desktop", "LibreOffice Base"},
+	} {
+		if _, err := os.Stat(lo.file); err == nil {
+			pkgs[lo.pkg] = true
+			if bestTitle[lo.pkg] == "" {
+				bestTitle[lo.pkg] = lo.title
 			}
 		}
 	}
@@ -2725,6 +2805,7 @@ func previewPackageRemoval(ctx context.Context, source, target string) (RemovePr
 }
 
 func buildPruneOldKernelsScript(privStr string, keep int) string {
+	_ = privStr
 	if keep < 2 {
 		keep = 2
 	}
@@ -2756,18 +2837,18 @@ else
     echo "Pruning oldest kernel: $pkg (and $hdr if present)"
     if command -v dkms >/dev/null 2>&1; then
       for m in $(dkms status -k "$kver" 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
-        %sdkms remove "$m" -k "$kver" --all 2>/dev/null || true
+        dkms remove "$m" -k "$kver" --all 2>/dev/null || true
       done
     fi
-    %sapt-get purge -y "$pkg" "$hdr" 2>/dev/null || %sapt-get purge -y "$pkg" || true
-    %srm -rf "/lib/modules/${kver}" 2>/dev/null || true
+    apt-get purge -y "$pkg" "$hdr" 2>/dev/null || apt-get purge -y "$pkg" || true
+    rm -rf "/lib/modules/${kver}" 2>/dev/null || true
     excess=$((excess - 1))
     pruned=$((pruned + 1))
   done
   if [ "${pruned:-0}" -gt 0 ]; then
-    %sapt-get autoremove -y || true
+    apt-get autoremove -y || true
   fi
-fi`, keep, keep, keep, privStr, privStr, privStr, privStr, privStr)
+fi`, keep, keep, keep)
 }
 
 
@@ -2877,42 +2958,36 @@ func checkUpdateHealth(ctx context.Context) UpdateHealth {
 }
 
 func buildCommand(req ActionRequest) (string, []string, error) {
-	priv := privilegePrefix()
-	privStr := ""
-	if len(priv) > 0 {
-		privStr = strings.Join(priv, " ") + " "
-	}
-
 	switch req.Action {
 	case "fix-updates":
-		script := fmt.Sprintf(`set -e
+		script := `set -e
 echo "=== Step 1: Finishing any interrupted dpkg configurations ==="
-%sdpkg --configure -a
+dpkg --configure -a
 echo "=== Step 2: Repairing broken dependencies ==="
-%sapt-get -f install -y
+apt-get -f install -y
 echo "=== Step 3: Clearing partial APT list cache & refreshing ==="
-%srm -f /var/lib/apt/lists/partial/* 2>/dev/null || true
-%sapt-get update
+rm -f /var/lib/apt/lists/partial/* 2>/dev/null || true
+apt-get update
 echo "=== Step 4: Verifying package database ==="
-%sdpkg --audit
-%sapt-get check
-echo "=== Repair complete: APT and dpkg look healthy. ==="`, privStr, privStr, privStr, privStr, privStr, privStr)
-		return "sh", []string{"-c", script}, nil
+dpkg --audit
+apt-get check
+echo "=== Repair complete: APT and dpkg look healthy. ==="`
+		return wrapPrivilegedScript(script)
 
 	case "clean-unused":
 		var script strings.Builder
 		script.WriteString("set -e\n")
-		script.WriteString(fmt.Sprintf("%sapt-get autoremove -y\n", privStr))
-		script.WriteString(fmt.Sprintf("%sapt-get autoclean\n", privStr))
+		script.WriteString("apt-get autoremove -y\n")
+		script.WriteString("apt-get autoclean\n")
 		if hasCmd("flatpak") {
 			script.WriteString("flatpak uninstall --unused -y || true\n")
 		}
 		script.WriteString("echo 'Cleanup complete.'\n")
-		return "sh", []string{"-c", script.String()}, nil
+		return wrapPrivilegedScript(script.String())
 
 	case "setup-flatpak":
-		script := fmt.Sprintf("set -e\n%sapt-get update\n%sapt-get install -y flatpak\nflatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo\necho 'Flatpak installed and Flathub enabled.'", privStr, privStr)
-		return "sh", []string{"-c", script}, nil
+		script := "set -e\napt-get update\napt-get install -y flatpak\nflatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo\necho 'Flatpak installed and Flathub enabled.'"
+		return wrapPrivilegedScript(script)
 
 	case "setup-flathub":
 		if !hasCmd("flatpak") {
@@ -2921,8 +2996,8 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`, privStr, privStr, p
 		return "flatpak", []string{"remote-add", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"}, nil
 
 	case "setup-snap":
-		script := fmt.Sprintf("set -e\n%sapt-get update\n%sapt-get install -y snapd\n%ssnap install core\necho 'Snapd installed and core runtime initialized.'", privStr, privStr, privStr)
-		return "sh", []string{"-c", script}, nil
+		script := "set -e\napt-get update\napt-get install -y snapd\nsnap install core\necho 'Snapd installed and core runtime initialized.'"
+		return wrapPrivilegedScript(script)
 
 	case "track-appimage":
 		base := filepath.Base(strings.TrimSpace(req.Target))
@@ -3001,13 +3076,13 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`, privStr, privStr, p
 		script := fmt.Sprintf(`set -e
 running=$(uname -r)
 echo "=== Keeping $running as safe default boot ==="
-%sgrub-set-default "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux $running" 2>/dev/null || %sgrub-set-default 0 || true
+grub-set-default "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux $running" 2>/dev/null || grub-set-default 0 || true
 echo "=== Setting boot entry for %s ==="
-%sgrub-reboot "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux %s"
+grub-reboot "Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux %s"
 echo "=== Rebooting into %s to test (use Roll Back in DAH to return to $running) ==="
-%ssystemctl reboot
-`, privStr, privStr, kver, privStr, kver, kver, privStr)
-		return script, nil, nil
+systemctl reboot
+`, kver, kver, kver)
+		return wrapPrivilegedScript(script)
 
 	case "boot-kernel":
 		kver := strings.TrimSpace(req.Target)
@@ -3028,18 +3103,18 @@ if [ -z "$ENTRY" ]; then
   exit 1
 fi
 echo "Setting one-shot boot entry: $ENTRY"
-%sgrub-reboot "$ENTRY"
+grub-reboot "$ENTRY"
 echo "Rebooting into $KVER..."
-%ssystemctl reboot`, kver, privStr, privStr)
-		return "sh", []string{"-c", script}, nil
+systemctl reboot`, kver)
+		return wrapPrivilegedScript(script)
 
 	case "prune-kernels":
 		keepN := loadConfig().EffectiveKeepKernels()
 		if keepN <= 0 {
 			keepN = 3
 		}
-		script := "set -e\nrunning=$(uname -r)\n" + buildPruneOldKernelsScript(privStr, keepN)
-		return "sh", []string{"-c", script}, nil
+		script := "set -e\nrunning=$(uname -r)\n" + buildPruneOldKernelsScript("", keepN)
+		return wrapPrivilegedScript(script)
 
 	case "stage-kernel":
 		kver := strings.TrimSpace(req.Target)
@@ -3068,12 +3143,12 @@ running=$(uname -r)
 echo "=== Step 0: Pinning current working kernel ($running) as fallback ==="
 
 echo "=== Step 1: Staging %s and %s alongside $running ==="
-%sapt-get update
-%sapt-get install -y %s %s
+apt-get update
+apt-get install -y %s %s
 
 echo "=== Step 2: Verifying DKMS driver builds for %s ==="
 if command -v dkms >/dev/null 2>&1; then
-  %sdkms autoinstall -k %s || true
+  dkms autoinstall -k %s || true
   st=$(dkms status -k %s 2>/dev/null || dkms status)
   printf '%%s\n' "$st"
   failed=0
@@ -3084,18 +3159,17 @@ if command -v dkms >/dev/null 2>&1; then
   if [ "$failed" -ne 0 ]; then
     echo "=== Rolling back failed staged kernel %s so hardware drivers stay safe ===" >&2
     for m in $(dkms status -k %s 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
-      %sdkms remove "$m" -k %s --all 2>/dev/null || true
+      dkms remove "$m" -k %s --all 2>/dev/null || true
     done
-    %sapt-get purge -y %s %s || true
+    apt-get purge -y %s %s || true
     exit 1
   fi
 fi
 echo "=== Step 3: SUCCESS — %s passed all DKMS checks! ==="`,
-			privStr,
-			imgPkg, hdrPkg, privStr, privStr, imgPkg, hdrPkg,
-			kver, privStr, kver, kver, modChecks.String(), kver, kver,
-			kver, kver, privStr, kver, privStr, imgPkg, hdrPkg, privStr, kver)
-		return "sh", []string{"-c", script}, nil
+			imgPkg, hdrPkg, imgPkg, hdrPkg,
+			kver, kver, kver, modChecks.String(), kver, kver,
+			kver, kver, kver, imgPkg, hdrPkg, kver)
+		return wrapPrivilegedScript(script)
 
 	case "purge-kernel":
 		kver := strings.TrimSpace(req.Target)
@@ -3110,14 +3184,14 @@ if [ "%s" = "$running" ]; then
 fi
 if command -v dkms >/dev/null 2>&1; then
   for m in $(dkms status -k %s 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
-    %sdkms remove "$m" -k %s --all 2>/dev/null || true
+    dkms remove "$m" -k %s --all 2>/dev/null || true
   done
 fi
-%sapt-get purge -y linux-image-%s linux-headers-%s || true
-%sapt-get autoremove -y
-%srm -rf /lib/modules/%s 2>/dev/null || true
-echo "Removed kernel %s."`, kver, kver, privStr, kver, privStr, kver, kver, privStr, privStr, kver, kver)
-		return "sh", []string{"-c", script}, nil
+apt-get purge -y linux-image-%s linux-headers-%s || true
+apt-get autoremove -y
+rm -rf /lib/modules/%s 2>/dev/null || true
+echo "Removed kernel %s."`, kver, kver, kver, kver, kver, kver)
+		return wrapPrivilegedScript(script)
 
 	case "update-all", "safe-update":
 		var preSteps string
@@ -3133,11 +3207,11 @@ echo "Removed kernel %s."`, kver, kver, privStr, kver, privStr, kver, kver, priv
 				imgPkg := "linux-image-" + tk
 				hdrPkg := "linux-headers-" + tk
 				preSteps += fmt.Sprintf(`echo "=== Pre-flight Kernel Safety Check: testing DKMS drivers on %s ==="
-%sapt-get update
-if %sapt-get install -y %s %s; then
+apt-get update
+if apt-get install -y %s %s; then
   dkms_ok=1
   if command -v dkms >/dev/null 2>&1; then
-    %sdkms autoinstall -k %s || true
+    dkms autoinstall -k %s || true
     st=$(dkms status -k %s 2>/dev/null || dkms status)
     if printf '%%s\n' "$st" | grep -F ", %s," | grep -viE ": installed$" >/dev/null 2>&1; then
       dkms_ok=0
@@ -3149,19 +3223,18 @@ if %sapt-get install -y %s %s; then
     echo "=== Kernel %s failed a DKMS driver build — rolling back & keeping current kernel safe ==="
     if command -v dkms >/dev/null 2>&1; then
       for m in $(dkms status -k %s 2>/dev/null | awk -F',' '{print $1}' | sort -u); do
-        %sdkms remove "$m" -k %s --all 2>/dev/null || true
+        dkms remove "$m" -k %s --all 2>/dev/null || true
       done
     fi
-    %sapt-get purge -y %s %s || true
+    apt-get purge -y %s %s || true
   fi
-else
 fi
-`, tk, privStr, privStr, imgPkg, hdrPkg, privStr, tk, tk, tk, tk, privStr, tk, tk, privStr, tk, privStr, imgPkg, hdrPkg, privStr, privStr)
+`, tk, imgPkg, hdrPkg, tk, tk, tk, tk, tk, tk, tk, imgPkg, hdrPkg)
 			}
 			pruneBlock := ""
 			if req.Action == "update-all" {
 				if keepN := loadConfig().EffectiveKeepKernels(); keepN > 0 {
-					pruneBlock = "\n" + buildPruneOldKernelsScript(privStr, keepN) + "\n"
+					pruneBlock = "\n" + buildPruneOldKernelsScript("", keepN) + "\n"
 				}
 			}
 			postSteps = fmt.Sprintf(`
@@ -3178,18 +3251,18 @@ running=$(uname -r)
 		var body string
 		switch req.Source {
 		case "apt", "custom-repo":
-			body = preSteps + fmt.Sprintf("%sapt-get update && %sapt-get upgrade -y\n", privStr, privStr)
+			body = preSteps + "apt-get update && apt-get upgrade -y\n"
 		case "flatpak":
-			body = "flatpak update -y\n"
+			return "flatpak", []string{"update", "-y"}, nil
 		case "snap":
-			body = fmt.Sprintf("%ssnap refresh\n", privStr)
+			return wrapPrivilegedCmd("snap", "refresh")
 		default:
-			body += preSteps + fmt.Sprintf("%sapt-get update && %sapt-get upgrade -y\n", privStr, privStr)
+			body += preSteps + "apt-get update && apt-get upgrade -y\n"
 			if hasCmd("flatpak") {
 				body += "flatpak update -y\n"
 			}
 			if hasCmd("snap") {
-				body += fmt.Sprintf("%ssnap refresh\n", privStr)
+				body += "snap refresh\n"
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			ais := fetchAppImages(ctx, true)
@@ -3217,7 +3290,7 @@ running=$(uname -r)
 				saveAppImageMeta(meta)
 			}
 		}
-		return "sh", []string{"-c", "set -e\n" + body + postSteps}, nil
+		return wrapPrivilegedScript("set -e\n" + body + postSteps)
 
 	case "install":
 		if err := validatePkgTarget(req.Target); err != nil {
@@ -3225,19 +3298,19 @@ running=$(uname -r)
 		}
 		switch req.Source {
 		case "apt", "custom-repo":
-			script := fmt.Sprintf("set -e\n%sapt-get update\n%sapt-get install -y %s", privStr, privStr, req.Target)
-			return "sh", []string{"-c", script}, nil
+			script := fmt.Sprintf("set -e\napt-get update\napt-get install -y %s", req.Target)
+			return wrapPrivilegedScript(script)
 		case "flatpak":
 			return "flatpak", []string{"install", "-y", "flathub", req.Target}, nil
 		case "snap":
-			script := fmt.Sprintf(`out=$(%ssnap install %s 2>&1) && { printf '%%s\n' "$out"; exit 0; }
+			script := fmt.Sprintf(`out=$(snap install %s 2>&1) && { printf '%%s\n' "$out"; exit 0; }
 printf '%%s\n' "$out"
 if printf '%%s\n' "$out" | grep -qi "classic"; then
   echo "Retrying with --classic confinement..."
-  exec %ssnap install %s --classic
+  exec snap install %s --classic
 fi
-exit 1`, privStr, req.Target, privStr, req.Target)
-			return "sh", []string{"-c", script}, nil
+exit 1`, req.Target, req.Target)
+			return wrapPrivilegedScript(script)
 		default:
 			return "", nil, errors.New("specify source apt, custom-repo, flatpak, or snap")
 		}
@@ -3284,13 +3357,11 @@ exit 1`, privStr, req.Target, privStr, req.Target)
 		}
 		switch req.Source {
 		case "apt", "custom-repo":
-			args := append(priv, "apt-get", "remove", "-y", req.Target)
-			return args[0], args[1:], nil
+			return wrapPrivilegedCmd("apt-get", "remove", "-y", req.Target)
 		case "flatpak":
 			return "flatpak", []string{"uninstall", "-y", req.Target}, nil
 		case "snap":
-			args := append(priv, "snap", "remove", req.Target)
-			return args[0], args[1:], nil
+			return wrapPrivilegedCmd("snap", "remove", req.Target)
 		case "appimage":
 			base := filepath.Base(req.Target)
 			targetPath := filepath.Join(appImageDir(), base)
@@ -3464,7 +3535,21 @@ func findIconFileByKey(key string) string {
 	}
 	bestPath := ""
 	bestScore := -1
-	for _, root := range []string{"/usr/share/icons/hicolor", "/usr/share/icons/Adwaita", "/usr/share/icons"} {
+	iconRoots := []string{
+		"/usr/share/icons/hicolor",
+		"/usr/share/icons/Adwaita",
+		"/usr/share/icons",
+		"/var/lib/flatpak/exports/share/icons/hicolor",
+		"/var/lib/flatpak/exports/share/icons",
+		"/var/lib/snapd/desktop/icons",
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		iconRoots = append(iconRoots,
+			filepath.Join(home, ".local/share/flatpak/exports/share/icons/hicolor"),
+			filepath.Join(home, ".local/share/flatpak/exports/share/icons"),
+		)
+	}
+	for _, root := range iconRoots {
 		if _, err := os.Stat(root); err != nil {
 			continue
 		}
@@ -3519,7 +3604,16 @@ func resolveAppIconPath(name, source string) string {
 			}
 		}
 	}
-	for _, dir := range []string{"/usr/share/applications", "/usr/local/share/applications", "/var/lib/snapd/desktop/applications"} {
+	desktopDirs := []string{
+		"/usr/share/applications",
+		"/usr/local/share/applications",
+		"/var/lib/flatpak/exports/share/applications",
+		"/var/lib/snapd/desktop/applications",
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		desktopDirs = append(desktopDirs, filepath.Join(home, ".local/share/flatpak/exports/share/applications"))
+	}
+	for _, dir := range desktopDirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue

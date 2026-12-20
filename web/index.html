@@ -22,8 +22,8 @@
     --warn: #d29922;
     --bad: #f85149;
     --purple: #bc8cff;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --sans: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: "IBM Plex Sans", "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
   body {
@@ -576,6 +576,1155 @@
       pointer-events: auto;
     }
   }
+
+  /* --- Tactile grain, softer shadows & Installed-style Store tiles --- */
+  :root[data-theme="grey"] body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.14;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  :root[data-theme="grey"] .sticky-top {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14) !important;
+  }
+  :root[data-theme="grey"] header {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  :root[data-theme="grey"] .log-dock {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18) !important;
+  }
+  :root[data-theme="grey"] .log-dock-head {
+    box-shadow: none !important;
+  }
+  :root[data-theme="grey"] .card,
+  :root[data-theme="grey"] .step-box,
+  :root[data-theme="grey"] .summary-card {
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08) !important;
+  }
+  /* Store cards styled closer to Installed Basic tiles */
+  #store-results .card,
+  .store-grid .card,
+  .app-grid .card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    border-radius: 12px;
+  }
+  :root[data-theme="grey"] #store-results .card,
+  :root[data-theme="grey"] .store-grid .card,
+  :root[data-theme="grey"] .app-grid .card {
+    background: #f4f3ef !important;
+    border-color: rgba(31, 35, 40, 0.14) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+  }
+  :root[data-theme="grey"] .store-card-top,
+  :root[data-theme="grey"] .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  :root[data-theme="grey"] .store-card-foot,
+  :root[data-theme="grey"] .app-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid var(--border) !important;
+  }
+
+  :root[data-theme="grey"] .store-tile {
+    background: #f4f3ef !important;
+    border: 1px solid rgba(31, 35, 40, 0.16) !important;
+    border-radius: 12px !important;
+    padding: 14px !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08) !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  :root[data-theme="grey"] .store-tile:hover {
+    border-color: rgba(31, 35, 40, 0.28) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.13) !important;
+  }
+  :root[data-theme="grey"] .store-tile > div:last-child {
+    border-top: 1px solid rgba(31, 35, 40, 0.10);
+    padding-top: 8px;
+    margin-top: 4px;
+  }
+
+  :root[data-theme="grey"] body > *:not(.sticky-top):not(.log-dock) {
+    position: relative;
+    z-index: 1;
+  }
+  :root[data-theme="grey"] .sticky-top {
+    z-index: 30;
+    isolation: isolate;
+  }
+  :root[data-theme="grey"] .sticky-top {
+    background: rgba(232, 230, 224, 0.88) !important;
+    backdrop-filter: blur(10px) saturate(110%) !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.16) !important;
+    box-shadow: 0 3px 12px rgba(31, 35, 40, 0.08) !important;
+  }
+  :root[data-theme="grey"] .sticky-top::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0.22;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(31, 35, 40, 0.035) 0px, rgba(31, 35, 40, 0.035) 1px, transparent 1px, transparent 3px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0px, rgba(255, 255, 255, 0.22) 1px, transparent 1px, transparent 4px);
+  }
+  :root[data-theme="grey"] .sticky-top > header,
+  :root[data-theme="grey"] .sticky-top > header > div {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  :root[data-theme="grey"] #sources-sortable .source-drag-item .drag-handle,
+  :root[data-theme="grey"] .drag-handle,
+  :root[data-theme="grey"] .reorder-handle {
+    background-color: #e6e4de !important;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") !important;
+    background-blend-mode: multiply;
+    color: #2b3036 !important;
+    border-color: rgba(31, 35, 40, 0.22) !important;
+  }
+  :root[data-theme="grey"] #sources-sortable .source-drag-item .drag-handle svg,
+  :root[data-theme="grey"] .drag-handle svg {
+    color: #2b3036 !important;
+    fill: currentColor !important;
+  }
+
+  :root[data-theme="grey"] #brand-title,
+  :root[data-theme="grey"] .brand-text h1 {
+    font-family: var(--sans) !important;
+    font-size: 1.22rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.055em !important;
+    text-transform: uppercase !important;
+    color: #3a332d !important;
+    text-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.88),
+      0 -1px 0 rgba(20, 15, 11, 0.28) !important;
+    -webkit-text-stroke: 0 !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+
+  /* --- Subtle Debian swirl watermark in main background (warm grey theme) --- */
+  :root[data-theme="grey"] body::after {
+    content: "";
+    position: fixed;
+    right: -32px;
+    bottom: 20px;
+    width: 340px;
+    height: 340px;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.042;
+    filter: grayscale(1) brightness(0.35);
+    background-repeat: no-repeat;
+    background-size: contain;
+    background-position: right bottom;
+    background-image: url("data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gVGhpcyBpcyBhIGRlcml2YXRpdmUgd29yayBiYXNlZCBvbiB0aGUgRGViaWFuIGxvZ28gIC0tPgo8IS0tIENvcHlsZWZ0OiBTWkVSVkFDIEF0dGlsYSAtIHNhcyAtIEAgMzIxLmh1IC0tPgo8IS0tIENyZWF0ZWQgd2l0aCBJbmtzY2FwZSAoaHR0cDovL3d3dy5pbmtzY2FwZS5vcmcvKSAtLT4KPHN2ZwogICB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iCiAgIHhtbG5zOmNjPSJodHRwOi8vY3JlYXRpdmVjb21tb25zLm9yZy9ucyMiCiAgIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyIKICAgeG1sbnM6c3ZnPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzb2RpcG9kaT0iaHR0cDovL3NvZGlwb2RpLnNvdXJjZWZvcmdlLm5ldC9EVEQvc29kaXBvZGktMC5kdGQiCiAgIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIgogICB2ZXJzaW9uPSIxLjAiCiAgIHg9IjAuMDAwMDAwMCIKICAgeT0iMC4wMDAwMDAwIgogICB3aWR0aD0iNDgiCiAgIGhlaWdodD0iNDgiCiAgIGlkPSJzdmcxIgogICBzb2RpcG9kaTp2ZXJzaW9uPSIwLjMyIgogICBpbmtzY2FwZTp2ZXJzaW9uPSIwLjQ2IgogICBzb2RpcG9kaTpkb2NuYW1lPSJkZWJpYW4uc3ZnIgogICBzb2RpcG9kaTpkb2NiYXNlPSIvaG9tZS9xLWZ1bmsiCiAgIGlua3NjYXBlOm91dHB1dF9leHRlbnNpb249Im9yZy5pbmtzY2FwZS5vdXRwdXQuc3ZnLmlua3NjYXBlIj4KICA8c29kaXBvZGk6bmFtZWR2aWV3CiAgICAgaWQ9ImJhc2UiCiAgICAgcGFnZWNvbG9yPSIjZmZmZmZmIgogICAgIGJvcmRlcmNvbG9yPSIjNjY2NjY2IgogICAgIGJvcmRlcm9wYWNpdHk9IjEuMCIKICAgICBpbmtzY2FwZTpwYWdlb3BhY2l0eT0iMC4wIgogICAgIGlua3NjYXBlOnBhZ2VzaGFkb3c9IjIiCiAgICAgaW5rc2NhcGU6em9vbT0iMi44Mjg0MjcxIgogICAgIGlua3NjYXBlOmN4PSIxMjUuODE3OTEiCiAgICAgaW5rc2NhcGU6Y3k9IjcuNzUzOTI2MiIKICAgICBpbmtzY2FwZTp3aW5kb3ctd2lkdGg9IjEwMTYiCiAgICAgaW5rc2NhcGU6d2luZG93LWhlaWdodD0iNzEzIgogICAgIGlua3NjYXBlOndpbmRvdy14PSIwIgogICAgIGlua3NjYXBlOndpbmRvdy15PSIyNSIKICAgICBpbmtzY2FwZTpjdXJyZW50LWxheWVyPSJzdmcxIgogICAgIHNob3dncmlkPSJmYWxzZSIgLz4KICA8ZGVmcwogICAgIGlkPSJkZWZzMyI+CiAgICA8aW5rc2NhcGU6cGVyc3BlY3RpdmUKICAgICAgIHNvZGlwb2RpOnR5cGU9Imlua3NjYXBlOnBlcnNwM2QiCiAgICAgICBpbmtzY2FwZTp2cF94PSIwIDogNjAgOiAxIgogICAgICAgaW5rc2NhcGU6dnBfeT0iMCA6IDEwMDAgOiAwIgogICAgICAgaW5rc2NhcGU6dnBfej0iMTAwIDogNjAgOiAxIgogICAgICAgaW5rc2NhcGU6cGVyc3AzZC1vcmlnaW49IjUwIDogNDAgOiAxIgogICAgICAgaWQ9InBlcnNwZWN0aXZlMjEiIC8+CiAgICA8ZGVmcwogICAgICAgaWQ9ImRlZnM4MjkiIC8+CiAgPC9kZWZzPgogIDxtZXRhZGF0YQogICAgIGlkPSJtZXRhZGF0YTk1NCI+CiAgICA8cmRmOlJERj4KICAgICAgPGNjOldvcmsKICAgICAgICAgcmRmOmFib3V0PSIiPgogICAgICAgIDxkYzpmb3JtYXQ+aW1hZ2Uvc3ZnK3htbDwvZGM6Zm9ybWF0PgogICAgICAgIDxkYzp0eXBlCiAgICAgICAgICAgcmRmOnJlc291cmNlPSJodHRwOi8vcHVybC5vcmcvZGMvZGNtaXR5cGUvU3RpbGxJbWFnZSIgLz4KICAgICAgPC9jYzpXb3JrPgogICAgPC9yZGY6UkRGPgogIDwvbWV0YWRhdGE+CiAgPGcKICAgICB0cmFuc2Zvcm09Im1hdHJpeCg0LjE2NDQ5NDVlLTIsMCwwLC00LjE2NDQ5NDVlLTIsLTEwOC4wOTQ1MiwxODYuMTE4OTgpIgogICAgIHN0eWxlPSJmaWxsOiNkNzA3NTEiCiAgICAgaWQ9IkRlYmlhbiI+CiAgICA8ZwogICAgICAgaWQ9IkdST1VQX0JFR0lOXzIiPgogICAgICA8cGF0aAogICAgICAgICBkPSJNIDMyNTUuNSwzODUwLjkgQyAzMjM3LjUsMzg1MC43IDMyNTguOSwzODQxLjYgMzI4Mi4zLDM4MzggQyAzMjg4LjgsMzg0My4xIDMyOTQuNywzODQ4LjIgMzI5OS45LDM4NTMuMiBDIDMyODUuMywzODQ5LjYgMzI3MC40LDM4NDkuNSAzMjU1LjUsMzg1MC45IgogICAgICAgICBpZD0iUEFUSF8xIiAvPgogICAgICA8cGF0aAogICAgICAgICBkPSJNIDMzNTEuOSwzODc0LjkgQyAzMzYyLjYsMzg4OS43IDMzNzAuNCwzOTA1LjkgMzM3My4yLDM5MjIuNiBDIDMzNzAuOCwzOTEwLjcgMzM2NC4zLDM5MDAuNCAzMzU4LjIsMzg4OS41IEMgMzMyNC42LDM4NjguNCAzMzU1LDM5MDIuMSAzMzU4LjIsMzkxNC45IEMgMzMyMi4xLDM4NjkuNCAzMzUzLjIsMzg4Ny42IDMzNTEuOSwzODc0LjkiCiAgICAgICAgIGlkPSJQQVRIXzIiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzM4Ny41LDM5NjcuNiBDIDMzODkuNywzOTk5LjkgMzM4MS4xLDM5ODkuNyAzMzc4LjMsMzk3Ny40IEMgMzM4MS42LDM5NzUuNiAzMzg0LjMsMzk1NC42IDMzODcuNSwzOTY3LjYiCiAgICAgICAgIGlkPSJQQVRIXzMiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzE4Ny4zLDQ0MDkuOSBDIDMxOTYuOSw0NDA4LjIgMzIwOC4xLDQ0MDYuOCAzMjA2LjUsNDQwNC42IEMgMzIxNyw0NDA2LjkgMzIxOS4zLDQ0MDkgMzE4Ny4zLDQ0MDkuOSIKICAgICAgICAgaWQ9IlBBVEhfNCIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAzMjA2LjUsNDQwNC42IEwgMzE5OS43LDQ0MDMuMSBMIDMyMDYsNDQwMy43IEwgMzIwNi41LDQ0MDQuNiIKICAgICAgICAgaWQ9IlBBVEhfNSIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAzNTA1LjUsMzk1NS4zIEMgMzUwNi42LDM5MjYuMiAzNDk3LDM5MTIuMiAzNDg4LjQsMzg4Ny4yIEwgMzQ3Mi45LDM4NzkuNCBDIDM0NjAuMiwzODU0LjggMzQ3NC4xLDM4NjMuOCAzNDY1LDM4NDQuMSBDIDM0NDUuMiwzODI2LjUgMzQwNC44LDM3ODguOSAzMzkxLjksMzc4NS41IEMgMzM4Mi40LDM3ODUuNyAzMzk4LjMsMzc5Ni42IDM0MDAuMywzODAwLjkgQyAzMzczLjgsMzc4Mi43IDMzNzksMzc3My41IDMzMzguNCwzNzYyLjQgTCAzMzM3LjIsMzc2NS4xIEMgMzIzNywzNzE3LjkgMzA5Ny45LDM4MTEuMyAzMDk5LjcsMzkzOC44IEMgMzA5OC42LDM5MzAuNyAzMDk2LjcsMzkzMi43IDMwOTQuNCwzOTI5LjQgQyAzMDg5LjMsMzk5NSAzMTI0LjcsNDA2MC45IDMxODQuNSw0MDg3LjggQyAzMjQzLDQxMTYuNyAzMzExLjUsNDEwNC44IDMzNTMuNCw0MDY1LjggQyAzMzMwLjQsNDA5NS45IDMyODQuNiw0MTI3LjkgMzIzMC4zLDQxMjQuOSBDIDMxNzcuMiw0MTI0LjEgMzEyNy40LDQwOTAuMyAzMTEwLjgsNDA1My42IEMgMzA4My42LDQwMzYuNCAzMDgwLjQsMzk4Ny41IDMwNjguNiwzOTc4LjUgQyAzMDUyLjYsMzg2MS4yIDMwOTguNiwzODEwLjQgMzE3Ni40LDM3NTAuOCBDIDMxODguNywzNzQyLjUgMzE3OS45LDM3NDEuMyAzMTgxLjUsMzczNSBDIDMxNTUuNywzNzQ3LjEgMzEzMiwzNzY1LjQgMzExMi41LDM3ODcuOCBDIDMxMjIuOSwzNzcyLjcgMzEzNCwzNzU3LjkgMzE0OC40LDM3NDYuNCBDIDMxMjQsMzc1NC43IDMwOTEuNSwzODA1LjUgMzA4MiwzODA3LjYgQyAzMTI0LDM3MzIuMyAzMjUyLjUsMzY3NS42IDMzMTkuOCwzNzAzLjcgQyAzMjg4LjYsMzcwMi42IDMyNDkuMSwzNzAzLjEgMzIxNC4xLDM3MTYgQyAzMTk5LjQsMzcyMy42IDMxNzkuNCwzNzM5LjIgMzE4MywzNzQyLjIgQyAzMjc0LjgsMzcwNy45IDMzNjkuNywzNzE2LjIgMzQ0OS4xLDM3NzkuOSBDIDM0NjkuMywzNzk1LjYgMzQ5MS40LDM4MjIuNCAzNDk3LjgsMzgyMi44IEMgMzQ4OC4yLDM4MDguMyAzNDk5LjQsMzgxNS44IDM0OTIuMSwzODAzLjEgQyAzNTEyLjIsMzgzNS42IDM0ODMuMywzODE2LjMgMzUxMi45LDM4NTkuMiBMIDM1MjMuOCwzODQ0LjEgQyAzNTE5LjcsMzg3MS4xIDM1NTcuMywzOTAzLjggMzU1My40LDM5NDYuNSBDIDM1NjIuMSwzOTU5LjUgMzU2My4xLDM5MzIuNCAzNTUzLjksMzkwMi40IEMgMzU2Ni42LDM5MzUuNyAzNTU3LjMsMzk0MS4xIDM1NjAuNSwzOTY4LjUgQyAzNTY0LDM5NTkuMyAzNTY4LjcsMzk0OS41IDM1NzEsMzkzOS44IEMgMzU2Mi44LDM5NzEuOSAzNTc5LjUsMzk5My45IDM1ODMuNyw0MDEyLjYgQyAzNTc5LjYsNDAxNC40IDM1NzAuOSwzOTk4LjQgMzU2OC45LDQwMzYuNCBDIDM1NjkuMiw0MDUyLjkgMzU3My41LDQwNDUgMzU3NS4yLDQwNDkuMSBDIDM1NzEuOSw0MDUwLjkgMzU2My40LDQwNjMuNiAzNTU4LjMsNDA4Ny44IEMgMzU2Miw0MDkzLjYgMzU2OC4zLDQwNzMuMSAzNTczLjQsNDA3Mi4yIEMgMzU3MC4xLDQwOTEuNSAzNTY0LjQsNDEwNi4yIDM1NjQuMiw0MTIxIEMgMzU0OS4zLDQxNTIuMiAzNTU4LjksNDExNi45IDM1NDYuOCw0MTM0LjQgQyAzNTMxLDQxODMuOSAzNTYwLDQxNDUuOSAzNTYyLDQxNjguNCBDIDM1ODYsNDEzMy41IDM1OTkuNyw0MDc5LjYgMzYwNiw0MDU3LjIgQyAzNjAxLjIsNDA4NC40IDM1OTMuNSw0MTEwLjkgMzU4NCw0MTM2LjQgQyAzNTkxLjMsNDEzMy4zIDM1NzIuMiw0MTkyLjUgMzU5My41LDQxNTMuMyBDIDM1NzAuOCw0MjM2LjggMzQ5Ni4zLDQzMTQuOSAzNDI3LjgsNDM1MS41IEMgMzQzNi4yLDQzNDMuOCAzNDQ2LjgsNDMzNC4yIDM0NDMsNDMzMi43IEMgMzQwOC45LDQzNTMgMzQxNC45LDQzNTQuNiAzNDEwLDQzNjMuMSBDIDMzODIuMyw0Mzc0LjQgMzM4MC41LDQzNjIuMiAzMzYyLjEsNDM2My4xIEMgMzMwOS44LDQzOTAuOCAzMjk5LjcsNDM4Ny45IDMyNTEuNiw0NDA1LjMgTCAzMjUzLjgsNDM5NSBDIDMyMTkuMSw0NDA2LjYgMzIxMy40LDQzOTAuNyAzMTc1LjksNDM5NSBDIDMxNzMuNyw0Mzk2LjggMzE4Ny45LDQ0MDEuNCAzMTk5LjcsNDQwMy4xIEMgMzE2Ni4yLDQzOTguNyAzMTY3LjgsNDQwOS44IDMxMzUsNDQwMS45IEMgMzE0My4xLDQ0MDcuNiAzMTUxLjYsNDQxMS40IDMxNjAuMiw0NDE2LjIgQyAzMTMyLjksNDQxNC41IDMwOTUsNDQwMC4zIDMxMDYuNyw0NDEzLjIgQyAzMDYyLjIsNDM5My4zIDI5ODMsNDM2NS40IDI5MzguNiw0MzIzLjggTCAyOTM3LjIsNDMzMy4xIEMgMjkxNi44LDQzMDguNyAyODQ4LjUsNDI2MC4yIDI4NDMsNDIyOC41IEwgMjgzNy42LDQyMjcuMiBDIDI4MjcsNDIwOS4zIDI4MjAuMSw0MTg5IDI4MTEuNyw0MTcwLjYgQyAyNzk3LjksNDE0Ni45IDI3OTEuNCw0MTYxLjUgMjc5My40LDQxNTcuOCBDIDI3NjYuMiw0MTAyLjUgMjc1Mi42LDQwNTYuMSAyNzQwLjksNDAxOC4xIEMgMjc0OS4zLDQwMDUuNiAyNzQxLjEsMzk0My4xIDI3NDQuMywzODkzLjEgQyAyNzMwLjYsMzY0Ni4xIDI5MTcuNywzNDA2LjIgMzEyMi4xLDMzNTAuOCBDIDMxNTIuMSwzMzQwLjEgMzE5Ni43LDMzNDAuNSAzMjM0LjYsMzMzOS40IEMgMzE4OS44LDMzNTIuMiAzMTg0LjEsMzM0Ni4yIDMxNDAuNSwzMzYxLjQgQyAzMTA5LjEsMzM3Ni4yIDMxMDIuMiwzMzkzLjEgMzA3OS45LDM0MTIuNCBMIDMwODguNywzMzk2LjggQyAzMDQ1LjEsMzQxMi4zIDMwNjMuMywzNDE2IDMwMjcuOCwzNDI3LjIgTCAzMDM3LjIsMzQzOS41IEMgMzAyMy4xLDM0NDAuNiAyOTk5LjgsMzQ2My4zIDI5OTMuNCwzNDc2IEwgMjk3Ny45LDM0NzUuMyBDIDI5NTkuMywzNDk4LjMgMjk0OS40LDM1MTQuOCAyOTUwLjEsMzUyNy43IEwgMjk0NS4xLDM1MTguOCBDIDI5MzkuNCwzNTI4LjUgMjg3Ni43LDM2MDQuOCAyOTA5LjIsMzU4Ny4xIEMgMjkwMy4yLDM1OTIuNiAyODk1LjIsMzU5Ni4xIDI4ODYuNCwzNjExLjkgTCAyODkzLjEsMzYxOS41IEMgMjg3Ny40LDM2MzkuNiAyODY0LjIsMzY2NS41IDI4NjUuMiwzNjc0LjEgQyAyODczLjYsMzY2Mi44IDI4NzkuNCwzNjYwLjcgMjg4NS4xLDM2NTguOCBDIDI4NDUuNiwzNzU2LjkgMjg0My4zLDM2NjQuMiAyODEzLjQsMzc1OC43IEwgMjgxOS43LDM3NTkuMiBDIDI4MTQuOCwzNzY2LjUgMjgxMS45LDM3NzQuNSAyODA4LDM3ODIuMyBMIDI4MTAuNywzODA5LjggQyAyNzgyLjMsMzg0Mi43IDI4MDIuOCwzOTQ5LjggMjgwNi45LDQwMDguNSBDIDI4MDkuOCw0MDMyLjQgMjgzMC43LDQwNTcuOCAyODQ2LjYsNDA5Ny43IEwgMjgzNi45LDQwOTkuNCBDIDI4NTUuNCw0MTMxLjcgMjk0Mi44LDQyMjkuMyAyOTgzLjIsNDIyNC4zIEMgMzAwMi44LDQyNDguOSAyOTc5LjMsNDIyNC40IDI5NzUuNSw0MjMwLjYgQyAzMDE4LjUsNDI3NS4xIDMwMzIsNDI2MiAzMDYxLjEsNDI3MCBDIDMwOTIuNCw0Mjg4LjYgMzAzNC4yLDQyNjIuOCAzMDQ5LjEsNDI3Ny4xIEMgMzEwMy4yLDQyOTAuOSAzMDg3LjQsNDMwOC42IDMxNTguMSw0MzE1LjYgQyAzMTY1LjUsNDMxMS4zIDMxNDAuOCw0MzA5IDMxMzQuNiw0MzAzLjUgQyAzMTc5LjcsNDMyNS42IDMyNzcuMyw0MzIwLjYgMzM0MC43LDQyOTEuMyBDIDM0MTQuMyw0MjU2LjkgMzQ5Nyw0MTU1LjIgMzUwMC4yLDQwNTkuNiBMIDM1MDQsNDA1OC42IEMgMzUwMi4xLDQwMjAuNiAzNTA5LjgsMzk3Ni42IDM0OTYuNCwzOTM2LjIgTCAzNTA1LjUsMzk1NS4zIgogICAgICAgICBpZD0iUEFUSF82IiAvPgogICAgICA8cGF0aAogICAgICAgICBkPSJNIDMwNTkuMywzODI2LjIgTCAzMDU2LjgsMzgxMy42IEMgMzA2OC42LDM3OTcuNiAzMDc4LDM3ODAuMiAzMDkzLjEsMzc2Ny43IEMgMzA4Mi4yLDM3ODguOCAzMDc0LjIsMzc5Ny42IDMwNTkuMywzODI2LjIiCiAgICAgICAgIGlkPSJQQVRIXzciIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzA4Ny4yLDM4MjcuMyBDIDMwODEsMzgzNC4yIDMwNzcuMywzODQyLjYgMzA3My4yLDM4NTAuOCBDIDMwNzcuMSwzODM2LjMgMzA4NS4yLDM4MjMuOCAzMDkyLjgsMzgxMSBMIDMwODcuMiwzODI3LjMiCiAgICAgICAgIGlkPSJQQVRIXzgiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzU4MS4zLDM5MzQuNyBMIDM1NzguNywzOTI4LjEgQyAzNTczLjgsMzg5My43IDM1NjMuNCwzODU5LjcgMzU0Ny4zLDM4MjguMiBDIDM1NjUsMzg2MS40IDM1NzYuNSwzODk3LjggMzU4MS4zLDM5MzQuNyIKICAgICAgICAgaWQ9IlBBVEhfOSIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAzMTkwLjksNDQxOC41IEMgMzIwMyw0NDIyLjkgMzIyMC43LDQ0MjAuOSAzMjMzLjYsNDQyMy45IEMgMzIxNi44LDQ0MjIuNSAzMjAwLjEsNDQyMS42IDMxODMuNiw0NDE5LjUgTCAzMTkwLjksNDQxOC41IgogICAgICAgICBpZD0iUEFUSF8xMCIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAyNzY0LjMsNDE5MS43IEMgMjc2Ny4xLDQxNjUuOCAyNzQ0LjgsNDE1NS43IDI3NjkuMyw0MTcyLjggQyAyNzgyLjQsNDIwMi4zIDI3NjQuMSw0MTgwLjkgMjc2NC4zLDQxOTEuNyIKICAgICAgICAgaWQ9IlBBVEhfMTEiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMjczNS42LDQwNzEuNyBDIDI3NDEuMiw0MDg5IDI3NDIuMiw0MDk5LjQgMjc0NC40LDQxMDkuNCBDIDI3MjguOCw0MDg5LjUgMjczNy4yLDQwODUuMiAyNzM1LjYsNDA3MS43IgogICAgICAgICBpZD0iUEFUSF8xMiIgLz4KICAgIDwvZz4KICA8L2c+Cjwvc3ZnPgo=");
+  }
+
+  /* --- Centered tab bar + hover-reveal title & theme switcher (all themes) --- */
+  .sticky-top header {
+    display: grid !important;
+    grid-template-columns: minmax(56px, 1fr) auto minmax(120px, 1fr) !important;
+    align-items: center !important;
+    gap: 14px !important;
+    padding-top: 12px !important;
+    padding-bottom: 12px !important;
+  }
+  .brand-wrap {
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+  }
+  .brand-text {
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transform: translateX(-6px);
+    transition: max-width 0.28s ease, opacity 0.22s ease, transform 0.28s ease, margin-left 0.28s ease;
+    margin-left: 0;
+    pointer-events: none;
+  }
+  .brand:hover .brand-text,
+  .brand:focus-within .brand-text {
+    max-width: 280px;
+    opacity: 1;
+    transform: translateX(0);
+    margin-left: 11px;
+  }
+  .header-center {
+    grid-column: 2;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-right: 4px;
+  }
+  .header-center nav {
+    display: inline-flex;
+    align-items: center;
+  }
+  /* Inline flex reveal with zero hover gap so swatches never drop mid-move */
+  .header-center .theme-pop {
+    position: static !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    align-self: center !important;
+    gap: 6px;
+    max-width: 0;
+    margin-left: 0;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateX(-4px);
+    pointer-events: none;
+    transition: max-width 0.24s ease, margin-left 0.24s ease, opacity 0.18s ease, transform 0.24s ease;
+    white-space: nowrap;
+  }
+  .header-center:hover .theme-pop,
+  .header-center:focus-within .theme-pop,
+  .header-center .theme-pop:hover {
+    max-width: 96px;
+    margin-left: 10px;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .header-right {
+    grid-column: 3;
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  /* Distinct sub-bar row for action toolbars below the header */
+  .sticky-controls {
+    padding-top: 11px !important;
+    padding-bottom: 11px !important;
+    border-top: 1px solid rgba(128, 128, 128, 0.14);
+  }
+
+  /* --- Theme switcher (black / warm grey) --- */
+  :root[data-theme="grey"] {
+    --bg: #d9d7d2;
+    --bg-glow: radial-gradient(circle at 18% -10%, rgba(255, 255, 255, 0.55), transparent 45%),
+               radial-gradient(circle at 85% -15%, rgba(214, 120, 74, 0.12), transparent 42%);
+    --panel: #ecebe7;
+    --panel-2: #e2e0da;
+    --panel-hover: #d7d5ce;
+    --border: rgba(31, 35, 40, 0.14);
+    --border-strong: rgba(31, 35, 40, 0.24);
+    --text: #1f2328;
+    --muted: #525962;
+    --accent: #0969da;
+    --accent-glow: rgba(9, 105, 218, 0.18);
+    --ok: #1a7f37;
+    --warn: #9a6700;
+    --bad: #cf222e;
+    --purple: #8250df;
+  }
+
+  :root[data-theme="grey"] body {
+    background-color: var(--bg) !important;
+    color: var(--text) !important;
+  }
+  :root[data-theme="grey"] .sticky-top {
+    border-bottom-color: var(--border-strong) !important;
+  }
+  :root[data-theme="grey"] .card,
+  :root[data-theme="grey"] .step-box,
+  :root[data-theme="grey"] .log-panel,
+  :root[data-theme="grey"] .console-card,
+  :root[data-theme="grey"] .summary-card,
+  :root[data-theme="grey"] nav,
+  :root[data-theme="grey"] .mode-toggle {
+    background: var(--panel) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06) !important;
+  }
+  :root[data-theme="grey"] .card-head,
+  :root[data-theme="grey"] .card-body,
+  :root[data-theme="grey"] .log-head,
+  :root[data-theme="grey"] tr,
+  :root[data-theme="grey"] td,
+  :root[data-theme="grey"] th {
+    background: transparent !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+  }
+  :root[data-theme="grey"] .btn:not(.primary):not(.danger),
+  :root[data-theme="grey"] nav button:not(.active),
+  :root[data-theme="grey"] .mode-toggle button:not(.active),
+  :root[data-theme="grey"] input,
+  :root[data-theme="grey"] select,
+  :root[data-theme="grey"] code {
+    background: var(--panel-2) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+  }
+  :root[data-theme="grey"] nav button.active,
+  :root[data-theme="grey"] .mode-toggle button.active {
+    background: #ffffff !important;
+    color: var(--text) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+  }
+  :root[data-theme="grey"] .btn.primary {
+    background: #1f6feb !important;
+    border-color: #1a5fcc !important;
+    color: #ffffff !important;
+  }
+  :root[data-theme="grey"] pre,
+  :root[data-theme="grey"] .log-output,
+  :root[data-theme="grey"] #log-output {
+    background: #e4e2dc !important;
+    color: #1f2328 !important;
+    border-top: 1px solid var(--border) !important;
+  }
+  :root[data-theme="grey"] .badge.ok {
+    background: rgba(26, 127, 55, 0.14) !important;
+    color: #116329 !important;
+    border-color: rgba(26, 127, 55, 0.3) !important;
+  }
+  :root[data-theme="grey"] .badge.warn {
+    background: rgba(154, 103, 0, 0.14) !important;
+    color: #7d4e00 !important;
+    border-color: rgba(154, 103, 0, 0.3) !important;
+  }
+  :root[data-theme="grey"] .badge.bad {
+    background: rgba(207, 34, 46, 0.14) !important;
+    color: #a40e26 !important;
+    border-color: rgba(207, 34, 46, 0.3) !important;
+  }
+
+  /* Command log dock */
+  :root[data-theme="grey"] .log-dock,
+  :root[data-theme="grey"] .log-dock-head {
+    background: var(--panel-2) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+  }
+  :root[data-theme="grey"] .log-dock-head span,
+  :root[data-theme="grey"] .log-dock-head button,
+  :root[data-theme="grey"] .log-preview {
+    color: var(--text) !important;
+  }
+
+  /* Pro / Basic segmented toggle */
+  :root[data-theme="grey"] .mode-switch,
+  :root[data-theme="grey"] .mode-toggle,
+  :root[data-theme="grey"] .seg-toggle {
+    background: var(--panel-2) !important;
+    border: 1px solid var(--border-strong) !important;
+  }
+  :root[data-theme="grey"] .mode-switch button:not(.active),
+  :root[data-theme="grey"] .mode-toggle button:not(.active),
+  :root[data-theme="grey"] .seg-toggle button:not(.active) {
+    background: transparent !important;
+    color: var(--muted) !important;
+  }
+  :root[data-theme="grey"] .mode-switch button.active,
+  :root[data-theme="grey"] .mode-toggle button.active,
+  :root[data-theme="grey"] .seg-toggle button.active {
+    background: #ffffff !important;
+    color: var(--text) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important;
+  }
+
+  /* Soft red Remove button matching the light grey theme */
+  :root[data-theme="grey"] button.btn.danger {
+    background: rgba(207, 34, 46, 0.10) !important;
+    border-color: rgba(207, 34, 46, 0.35) !important;
+    color: #a40e26 !important;
+  }
+  :root[data-theme="grey"] button.btn.danger:hover {
+    background: rgba(207, 34, 46, 0.18) !important;
+    border-color: #cf222e !important;
+  }
+
+  /* Deeper flatpak badge text for contrast on light cards */
+  :root[data-theme="grey"] .badge.flatpak,
+  :root[data-theme="grey"] .src-flatpak {
+    background: #dbeafe !important;
+    border-color: #93c5fd !important;
+    color: #1d4ed8 !important;
+  }
+
+  .brand-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .theme-pop {
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    transform: translateY(-50%) translateX(2px);
+    margin-left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 40;
+  }
+  .theme-pop::before {
+    content: "";
+    position: absolute;
+    left: -14px;
+    top: -6px;
+    bottom: -6px;
+    width: 14px;
+  }
+  .brand-wrap:hover .theme-pop,
+  .brand-wrap:focus-within .theme-pop {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%) translateX(0);
+  }
+  .theme-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .theme-swatch:hover { transform: scale(1.15); }
+  .theme-swatch.black { background: #0b0e14; }
+  .theme-swatch.grey  { background: #c9c7c0; border-color: rgba(0, 0, 0, 0.25); }
+  .theme-swatch.active {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  /* brand-title-clean */
+
+  #brand-title,
+  .brand-text h1 {
+    background: none !important;
+    -webkit-background-clip: initial !important;
+    -webkit-text-fill-color: currentColor !important;
+    color: var(--text) !important;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  /* --- Final warm-grey primary button slate-blue override --- */
+  :root[data-theme="grey"] button.btn.primary,
+  :root[data-theme="grey"] .btn.primary {
+    background: #527394 !important;
+    background-color: #527394 !important;
+    border-color: #415d79 !important;
+    color: #f6f8fa !important;
+    box-shadow: 0 1px 2px rgba(31, 35, 40, 0.14) !important;
+  }
+  :root[data-theme="grey"] button.btn.primary:hover,
+  :root[data-theme="grey"] .btn.primary:hover {
+    background: #466380 !important;
+    background-color: #466380 !important;
+    border-color: #385068 !important;
+  }
+
+  :root[data-theme="grey"] .brand-mark img {
+    opacity: 0.96 !important;
+    filter: brightness(1.16) contrast(1.08) saturate(0.92) !important;
+    border-radius: 10px !important;
+}
+
+  .header-right .theme-pop {
+    position: static !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px;
+    max-width: 0;
+    margin-right: 0;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateX(6px);
+    pointer-events: none;
+    transition: max-width 0.24s ease, margin-right 0.24s ease, opacity 0.18s ease, transform 0.24s ease;
+    white-space: nowrap;
+  }
+  .header-right:hover .theme-pop,
+  .header-right:focus-within .theme-pop {
+    max-width: 96px;
+    margin-right: 10px;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  /* --- Tactile texture, depth & Debian swirl for Dark mode --- */
+  :root[data-theme="black"] body::before,
+  :root:not([data-theme="grey"]) body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.045;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  :root[data-theme="black"] body::after,
+  :root:not([data-theme="grey"]) body::after {
+    content: "";
+    position: fixed;
+    right: -32px;
+    bottom: 20px;
+    width: 340px;
+    height: 340px;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.032;
+    filter: grayscale(1) invert(1) brightness(0.95);
+    background-repeat: no-repeat;
+    background-size: contain;
+    background-position: right bottom;
+    background-image: url("data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gVGhpcyBpcyBhIGRlcml2YXRpdmUgd29yayBiYXNlZCBvbiB0aGUgRGViaWFuIGxvZ28gIC0tPgo8IS0tIENvcHlsZWZ0OiBTWkVSVkFDIEF0dGlsYSAtIHNhcyAtIEAgMzIxLmh1IC0tPgo8IS0tIENyZWF0ZWQgd2l0aCBJbmtzY2FwZSAoaHR0cDovL3d3dy5pbmtzY2FwZS5vcmcvKSAtLT4KPHN2ZwogICB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iCiAgIHhtbG5zOmNjPSJodHRwOi8vY3JlYXRpdmVjb21tb25zLm9yZy9ucyMiCiAgIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyIKICAgeG1sbnM6c3ZnPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzb2RpcG9kaT0iaHR0cDovL3NvZGlwb2RpLnNvdXJjZWZvcmdlLm5ldC9EVEQvc29kaXBvZGktMC5kdGQiCiAgIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIgogICB2ZXJzaW9uPSIxLjAiCiAgIHg9IjAuMDAwMDAwMCIKICAgeT0iMC4wMDAwMDAwIgogICB3aWR0aD0iNDgiCiAgIGhlaWdodD0iNDgiCiAgIGlkPSJzdmcxIgogICBzb2RpcG9kaTp2ZXJzaW9uPSIwLjMyIgogICBpbmtzY2FwZTp2ZXJzaW9uPSIwLjQ2IgogICBzb2RpcG9kaTpkb2NuYW1lPSJkZWJpYW4uc3ZnIgogICBzb2RpcG9kaTpkb2NiYXNlPSIvaG9tZS9xLWZ1bmsiCiAgIGlua3NjYXBlOm91dHB1dF9leHRlbnNpb249Im9yZy5pbmtzY2FwZS5vdXRwdXQuc3ZnLmlua3NjYXBlIj4KICA8c29kaXBvZGk6bmFtZWR2aWV3CiAgICAgaWQ9ImJhc2UiCiAgICAgcGFnZWNvbG9yPSIjZmZmZmZmIgogICAgIGJvcmRlcmNvbG9yPSIjNjY2NjY2IgogICAgIGJvcmRlcm9wYWNpdHk9IjEuMCIKICAgICBpbmtzY2FwZTpwYWdlb3BhY2l0eT0iMC4wIgogICAgIGlua3NjYXBlOnBhZ2VzaGFkb3c9IjIiCiAgICAgaW5rc2NhcGU6em9vbT0iMi44Mjg0MjcxIgogICAgIGlua3NjYXBlOmN4PSIxMjUuODE3OTEiCiAgICAgaW5rc2NhcGU6Y3k9IjcuNzUzOTI2MiIKICAgICBpbmtzY2FwZTp3aW5kb3ctd2lkdGg9IjEwMTYiCiAgICAgaW5rc2NhcGU6d2luZG93LWhlaWdodD0iNzEzIgogICAgIGlua3NjYXBlOndpbmRvdy14PSIwIgogICAgIGlua3NjYXBlOndpbmRvdy15PSIyNSIKICAgICBpbmtzY2FwZTpjdXJyZW50LWxheWVyPSJzdmcxIgogICAgIHNob3dncmlkPSJmYWxzZSIgLz4KICA8ZGVmcwogICAgIGlkPSJkZWZzMyI+CiAgICA8aW5rc2NhcGU6cGVyc3BlY3RpdmUKICAgICAgIHNvZGlwb2RpOnR5cGU9Imlua3NjYXBlOnBlcnNwM2QiCiAgICAgICBpbmtzY2FwZTp2cF94PSIwIDogNjAgOiAxIgogICAgICAgaW5rc2NhcGU6dnBfeT0iMCA6IDEwMDAgOiAwIgogICAgICAgaW5rc2NhcGU6dnBfej0iMTAwIDogNjAgOiAxIgogICAgICAgaW5rc2NhcGU6cGVyc3AzZC1vcmlnaW49IjUwIDogNDAgOiAxIgogICAgICAgaWQ9InBlcnNwZWN0aXZlMjEiIC8+CiAgICA8ZGVmcwogICAgICAgaWQ9ImRlZnM4MjkiIC8+CiAgPC9kZWZzPgogIDxtZXRhZGF0YQogICAgIGlkPSJtZXRhZGF0YTk1NCI+CiAgICA8cmRmOlJERj4KICAgICAgPGNjOldvcmsKICAgICAgICAgcmRmOmFib3V0PSIiPgogICAgICAgIDxkYzpmb3JtYXQ+aW1hZ2Uvc3ZnK3htbDwvZGM6Zm9ybWF0PgogICAgICAgIDxkYzp0eXBlCiAgICAgICAgICAgcmRmOnJlc291cmNlPSJodHRwOi8vcHVybC5vcmcvZGMvZGNtaXR5cGUvU3RpbGxJbWFnZSIgLz4KICAgICAgPC9jYzpXb3JrPgogICAgPC9yZGY6UkRGPgogIDwvbWV0YWRhdGE+CiAgPGcKICAgICB0cmFuc2Zvcm09Im1hdHJpeCg0LjE2NDQ5NDVlLTIsMCwwLC00LjE2NDQ5NDVlLTIsLTEwOC4wOTQ1MiwxODYuMTE4OTgpIgogICAgIHN0eWxlPSJmaWxsOiNkNzA3NTEiCiAgICAgaWQ9IkRlYmlhbiI+CiAgICA8ZwogICAgICAgaWQ9IkdST1VQX0JFR0lOXzIiPgogICAgICA8cGF0aAogICAgICAgICBkPSJNIDMyNTUuNSwzODUwLjkgQyAzMjM3LjUsMzg1MC43IDMyNTguOSwzODQxLjYgMzI4Mi4zLDM4MzggQyAzMjg4LjgsMzg0My4xIDMyOTQuNywzODQ4LjIgMzI5OS45LDM4NTMuMiBDIDMyODUuMywzODQ5LjYgMzI3MC40LDM4NDkuNSAzMjU1LjUsMzg1MC45IgogICAgICAgICBpZD0iUEFUSF8xIiAvPgogICAgICA8cGF0aAogICAgICAgICBkPSJNIDMzNTEuOSwzODc0LjkgQyAzMzYyLjYsMzg4OS43IDMzNzAuNCwzOTA1LjkgMzM3My4yLDM5MjIuNiBDIDMzNzAuOCwzOTEwLjcgMzM2NC4zLDM5MDAuNCAzMzU4LjIsMzg4OS41IEMgMzMyNC42LDM4NjguNCAzMzU1LDM5MDIuMSAzMzU4LjIsMzkxNC45IEMgMzMyMi4xLDM4NjkuNCAzMzUzLjIsMzg4Ny42IDMzNTEuOSwzODc0LjkiCiAgICAgICAgIGlkPSJQQVRIXzIiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzM4Ny41LDM5NjcuNiBDIDMzODkuNywzOTk5LjkgMzM4MS4xLDM5ODkuNyAzMzc4LjMsMzk3Ny40IEMgMzM4MS42LDM5NzUuNiAzMzg0LjMsMzk1NC42IDMzODcuNSwzOTY3LjYiCiAgICAgICAgIGlkPSJQQVRIXzMiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzE4Ny4zLDQ0MDkuOSBDIDMxOTYuOSw0NDA4LjIgMzIwOC4xLDQ0MDYuOCAzMjA2LjUsNDQwNC42IEMgMzIxNyw0NDA2LjkgMzIxOS4zLDQ0MDkgMzE4Ny4zLDQ0MDkuOSIKICAgICAgICAgaWQ9IlBBVEhfNCIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAzMjA2LjUsNDQwNC42IEwgMzE5OS43LDQ0MDMuMSBMIDMyMDYsNDQwMy43IEwgMzIwNi41LDQ0MDQuNiIKICAgICAgICAgaWQ9IlBBVEhfNSIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAzNTA1LjUsMzk1NS4zIEMgMzUwNi42LDM5MjYuMiAzNDk3LDM5MTIuMiAzNDg4LjQsMzg4Ny4yIEwgMzQ3Mi45LDM4NzkuNCBDIDM0NjAuMiwzODU0LjggMzQ3NC4xLDM4NjMuOCAzNDY1LDM4NDQuMSBDIDM0NDUuMiwzODI2LjUgMzQwNC44LDM3ODguOSAzMzkxLjksMzc4NS41IEMgMzM4Mi40LDM3ODUuNyAzMzk4LjMsMzc5Ni42IDM0MDAuMywzODAwLjkgQyAzMzczLjgsMzc4Mi43IDMzNzksMzc3My41IDMzMzguNCwzNzYyLjQgTCAzMzM3LjIsMzc2NS4xIEMgMzIzNywzNzE3LjkgMzA5Ny45LDM4MTEuMyAzMDk5LjcsMzkzOC44IEMgMzA5OC42LDM5MzAuNyAzMDk2LjcsMzkzMi43IDMwOTQuNCwzOTI5LjQgQyAzMDg5LjMsMzk5NSAzMTI0LjcsNDA2MC45IDMxODQuNSw0MDg3LjggQyAzMjQzLDQxMTYuNyAzMzExLjUsNDEwNC44IDMzNTMuNCw0MDY1LjggQyAzMzMwLjQsNDA5NS45IDMyODQuNiw0MTI3LjkgMzIzMC4zLDQxMjQuOSBDIDMxNzcuMiw0MTI0LjEgMzEyNy40LDQwOTAuMyAzMTEwLjgsNDA1My42IEMgMzA4My42LDQwMzYuNCAzMDgwLjQsMzk4Ny41IDMwNjguNiwzOTc4LjUgQyAzMDUyLjYsMzg2MS4yIDMwOTguNiwzODEwLjQgMzE3Ni40LDM3NTAuOCBDIDMxODguNywzNzQyLjUgMzE3OS45LDM3NDEuMyAzMTgxLjUsMzczNSBDIDMxNTUuNywzNzQ3LjEgMzEzMiwzNzY1LjQgMzExMi41LDM3ODcuOCBDIDMxMjIuOSwzNzcyLjcgMzEzNCwzNzU3LjkgMzE0OC40LDM3NDYuNCBDIDMxMjQsMzc1NC43IDMwOTEuNSwzODA1LjUgMzA4MiwzODA3LjYgQyAzMTI0LDM3MzIuMyAzMjUyLjUsMzY3NS42IDMzMTkuOCwzNzAzLjcgQyAzMjg4LjYsMzcwMi42IDMyNDkuMSwzNzAzLjEgMzIxNC4xLDM3MTYgQyAzMTk5LjQsMzcyMy42IDMxNzkuNCwzNzM5LjIgMzE4MywzNzQyLjIgQyAzMjc0LjgsMzcwNy45IDMzNjkuNywzNzE2LjIgMzQ0OS4xLDM3NzkuOSBDIDM0NjkuMywzNzk1LjYgMzQ5MS40LDM4MjIuNCAzNDk3LjgsMzgyMi44IEMgMzQ4OC4yLDM4MDguMyAzNDk5LjQsMzgxNS44IDM0OTIuMSwzODAzLjEgQyAzNTEyLjIsMzgzNS42IDM0ODMuMywzODE2LjMgMzUxMi45LDM4NTkuMiBMIDM1MjMuOCwzODQ0LjEgQyAzNTE5LjcsMzg3MS4xIDM1NTcuMywzOTAzLjggMzU1My40LDM5NDYuNSBDIDM1NjIuMSwzOTU5LjUgMzU2My4xLDM5MzIuNCAzNTUzLjksMzkwMi40IEMgMzU2Ni42LDM5MzUuNyAzNTU3LjMsMzk0MS4xIDM1NjAuNSwzOTY4LjUgQyAzNTY0LDM5NTkuMyAzNTY4LjcsMzk0OS41IDM1NzEsMzkzOS44IEMgMzU2Mi44LDM5NzEuOSAzNTc5LjUsMzk5My45IDM1ODMuNyw0MDEyLjYgQyAzNTc5LjYsNDAxNC40IDM1NzAuOSwzOTk4LjQgMzU2OC45LDQwMzYuNCBDIDM1NjkuMiw0MDUyLjkgMzU3My41LDQwNDUgMzU3NS4yLDQwNDkuMSBDIDM1NzEuOSw0MDUwLjkgMzU2My40LDQwNjMuNiAzNTU4LjMsNDA4Ny44IEMgMzU2Miw0MDkzLjYgMzU2OC4zLDQwNzMuMSAzNTczLjQsNDA3Mi4yIEMgMzU3MC4xLDQwOTEuNSAzNTY0LjQsNDEwNi4yIDM1NjQuMiw0MTIxIEMgMzU0OS4zLDQxNTIuMiAzNTU4LjksNDExNi45IDM1NDYuOCw0MTM0LjQgQyAzNTMxLDQxODMuOSAzNTYwLDQxNDUuOSAzNTYyLDQxNjguNCBDIDM1ODYsNDEzMy41IDM1OTkuNyw0MDc5LjYgMzYwNiw0MDU3LjIgQyAzNjAxLjIsNDA4NC40IDM1OTMuNSw0MTEwLjkgMzU4NCw0MTM2LjQgQyAzNTkxLjMsNDEzMy4zIDM1NzIuMiw0MTkyLjUgMzU5My41LDQxNTMuMyBDIDM1NzAuOCw0MjM2LjggMzQ5Ni4zLDQzMTQuOSAzNDI3LjgsNDM1MS41IEMgMzQzNi4yLDQzNDMuOCAzNDQ2LjgsNDMzNC4yIDM0NDMsNDMzMi43IEMgMzQwOC45LDQzNTMgMzQxNC45LDQzNTQuNiAzNDEwLDQzNjMuMSBDIDMzODIuMyw0Mzc0LjQgMzM4MC41LDQzNjIuMiAzMzYyLjEsNDM2My4xIEMgMzMwOS44LDQzOTAuOCAzMjk5LjcsNDM4Ny45IDMyNTEuNiw0NDA1LjMgTCAzMjUzLjgsNDM5NSBDIDMyMTkuMSw0NDA2LjYgMzIxMy40LDQzOTAuNyAzMTc1LjksNDM5NSBDIDMxNzMuNyw0Mzk2LjggMzE4Ny45LDQ0MDEuNCAzMTk5LjcsNDQwMy4xIEMgMzE2Ni4yLDQzOTguNyAzMTY3LjgsNDQwOS44IDMxMzUsNDQwMS45IEMgMzE0My4xLDQ0MDcuNiAzMTUxLjYsNDQxMS40IDMxNjAuMiw0NDE2LjIgQyAzMTMyLjksNDQxNC41IDMwOTUsNDQwMC4zIDMxMDYuNyw0NDEzLjIgQyAzMDYyLjIsNDM5My4zIDI5ODMsNDM2NS40IDI5MzguNiw0MzIzLjggTCAyOTM3LjIsNDMzMy4xIEMgMjkxNi44LDQzMDguNyAyODQ4LjUsNDI2MC4yIDI4NDMsNDIyOC41IEwgMjgzNy42LDQyMjcuMiBDIDI4MjcsNDIwOS4zIDI4MjAuMSw0MTg5IDI4MTEuNyw0MTcwLjYgQyAyNzk3LjksNDE0Ni45IDI3OTEuNCw0MTYxLjUgMjc5My40LDQxNTcuOCBDIDI3NjYuMiw0MTAyLjUgMjc1Mi42LDQwNTYuMSAyNzQwLjksNDAxOC4xIEMgMjc0OS4zLDQwMDUuNiAyNzQxLjEsMzk0My4xIDI3NDQuMywzODkzLjEgQyAyNzMwLjYsMzY0Ni4xIDI5MTcuNywzNDA2LjIgMzEyMi4xLDMzNTAuOCBDIDMxNTIuMSwzMzQwLjEgMzE5Ni43LDMzNDAuNSAzMjM0LjYsMzMzOS40IEMgMzE4OS44LDMzNTIuMiAzMTg0LjEsMzM0Ni4yIDMxNDAuNSwzMzYxLjQgQyAzMTA5LjEsMzM3Ni4yIDMxMDIuMiwzMzkzLjEgMzA3OS45LDM0MTIuNCBMIDMwODguNywzMzk2LjggQyAzMDQ1LjEsMzQxMi4zIDMwNjMuMywzNDE2IDMwMjcuOCwzNDI3LjIgTCAzMDM3LjIsMzQzOS41IEMgMzAyMy4xLDM0NDAuNiAyOTk5LjgsMzQ2My4zIDI5OTMuNCwzNDc2IEwgMjk3Ny45LDM0NzUuMyBDIDI5NTkuMywzNDk4LjMgMjk0OS40LDM1MTQuOCAyOTUwLjEsMzUyNy43IEwgMjk0NS4xLDM1MTguOCBDIDI5MzkuNCwzNTI4LjUgMjg3Ni43LDM2MDQuOCAyOTA5LjIsMzU4Ny4xIEMgMjkwMy4yLDM1OTIuNiAyODk1LjIsMzU5Ni4xIDI4ODYuNCwzNjExLjkgTCAyODkzLjEsMzYxOS41IEMgMjg3Ny40LDM2MzkuNiAyODY0LjIsMzY2NS41IDI4NjUuMiwzNjc0LjEgQyAyODczLjYsMzY2Mi44IDI4NzkuNCwzNjYwLjcgMjg4NS4xLDM2NTguOCBDIDI4NDUuNiwzNzU2LjkgMjg0My4zLDM2NjQuMiAyODEzLjQsMzc1OC43IEwgMjgxOS43LDM3NTkuMiBDIDI4MTQuOCwzNzY2LjUgMjgxMS45LDM3NzQuNSAyODA4LDM3ODIuMyBMIDI4MTAuNywzODA5LjggQyAyNzgyLjMsMzg0Mi43IDI4MDIuOCwzOTQ5LjggMjgwNi45LDQwMDguNSBDIDI4MDkuOCw0MDMyLjQgMjgzMC43LDQwNTcuOCAyODQ2LjYsNDA5Ny43IEwgMjgzNi45LDQwOTkuNCBDIDI4NTUuNCw0MTMxLjcgMjk0Mi44LDQyMjkuMyAyOTgzLjIsNDIyNC4zIEMgMzAwMi44LDQyNDguOSAyOTc5LjMsNDIyNC40IDI5NzUuNSw0MjMwLjYgQyAzMDE4LjUsNDI3NS4xIDMwMzIsNDI2MiAzMDYxLjEsNDI3MCBDIDMwOTIuNCw0Mjg4LjYgMzAzNC4yLDQyNjIuOCAzMDQ5LjEsNDI3Ny4xIEMgMzEwMy4yLDQyOTAuOSAzMDg3LjQsNDMwOC42IDMxNTguMSw0MzE1LjYgQyAzMTY1LjUsNDMxMS4zIDMxNDAuOCw0MzA5IDMxMzQuNiw0MzAzLjUgQyAzMTc5LjcsNDMyNS42IDMyNzcuMyw0MzIwLjYgMzM0MC43LDQyOTEuMyBDIDM0MTQuMyw0MjU2LjkgMzQ5Nyw0MTU1LjIgMzUwMC4yLDQwNTkuNiBMIDM1MDQsNDA1OC42IEMgMzUwMi4xLDQwMjAuNiAzNTA5LjgsMzk3Ni42IDM0OTYuNCwzOTM2LjIgTCAzNTA1LjUsMzk1NS4zIgogICAgICAgICBpZD0iUEFUSF82IiAvPgogICAgICA8cGF0aAogICAgICAgICBkPSJNIDMwNTkuMywzODI2LjIgTCAzMDU2LjgsMzgxMy42IEMgMzA2OC42LDM3OTcuNiAzMDc4LDM3ODAuMiAzMDkzLjEsMzc2Ny43IEMgMzA4Mi4yLDM3ODguOCAzMDc0LjIsMzc5Ny42IDMwNTkuMywzODI2LjIiCiAgICAgICAgIGlkPSJQQVRIXzciIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzA4Ny4yLDM4MjcuMyBDIDMwODEsMzgzNC4yIDMwNzcuMywzODQyLjYgMzA3My4yLDM4NTAuOCBDIDMwNzcuMSwzODM2LjMgMzA4NS4yLDM4MjMuOCAzMDkyLjgsMzgxMSBMIDMwODcuMiwzODI3LjMiCiAgICAgICAgIGlkPSJQQVRIXzgiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMzU4MS4zLDM5MzQuNyBMIDM1NzguNywzOTI4LjEgQyAzNTczLjgsMzg5My43IDM1NjMuNCwzODU5LjcgMzU0Ny4zLDM4MjguMiBDIDM1NjUsMzg2MS40IDM1NzYuNSwzODk3LjggMzU4MS4zLDM5MzQuNyIKICAgICAgICAgaWQ9IlBBVEhfOSIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAzMTkwLjksNDQxOC41IEMgMzIwMyw0NDIyLjkgMzIyMC43LDQ0MjAuOSAzMjMzLjYsNDQyMy45IEMgMzIxNi44LDQ0MjIuNSAzMjAwLjEsNDQyMS42IDMxODMuNiw0NDE5LjUgTCAzMTkwLjksNDQxOC41IgogICAgICAgICBpZD0iUEFUSF8xMCIgLz4KICAgICAgPHBhdGgKICAgICAgICAgZD0iTSAyNzY0LjMsNDE5MS43IEMgMjc2Ny4xLDQxNjUuOCAyNzQ0LjgsNDE1NS43IDI3NjkuMyw0MTcyLjggQyAyNzgyLjQsNDIwMi4zIDI3NjQuMSw0MTgwLjkgMjc2NC4zLDQxOTEuNyIKICAgICAgICAgaWQ9IlBBVEhfMTEiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGQ9Ik0gMjczNS42LDQwNzEuNyBDIDI3NDEuMiw0MDg5IDI3NDIuMiw0MDk5LjQgMjc0NC40LDQxMDkuNCBDIDI3MjguOCw0MDg5LjUgMjczNy4yLDQwODUuMiAyNzM1LjYsNDA3MS43IgogICAgICAgICBpZD0iUEFUSF8xMiIgLz4KICAgIDwvZz4KICA8L2c+Cjwvc3ZnPgo=");
+  }
+
+  :root[data-theme="black"] .sticky-top,
+  :root:not([data-theme="grey"]) .sticky-top {
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.012) 0 1px, transparent 1px 3px) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.05) !important;
+  }
+
+  :root[data-theme="black"] #brand-title,
+  :root[data-theme="black"] .brand-text h1,
+  :root:not([data-theme="grey"]) #brand-title,
+  :root:not([data-theme="grey"]) .brand-text h1 {
+    font-family: var(--sans) !important;
+    font-size: 1.22rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.055em !important;
+    text-transform: uppercase !important;
+    color: #d6dce4 !important;
+    text-shadow:
+      0 1px 0 rgba(0, 0, 0, 0.75),
+      0 -1px 0 rgba(255, 255, 255, 0.08) !important;
+    -webkit-text-stroke: 0 !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+
+  :root[data-theme="black"] .card,
+  :root[data-theme="black"] .row,
+  :root[data-theme="black"] .log-dock,
+  :root:not([data-theme="grey"]) .card,
+  :root:not([data-theme="grey"]) .row,
+  :root:not([data-theme="grey"]) .log-dock {
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+  }
+
+  /* --- Final Dark Mode polish: calmer buttons, softer source borders, swirl strictly behind content --- */
+  body {
+    isolation: isolate;
+  }
+  :root[data-theme="grey"] body::before,
+  :root[data-theme="grey"] body::after,
+  :root[data-theme="black"] body::before,
+  :root[data-theme="black"] body::after,
+  :root:not([data-theme="grey"]) body::before,
+  :root:not([data-theme="grey"]) body::after {
+    z-index: -1 !important;
+  }
+
+  :root[data-theme="black"] button.btn.primary,
+  :root[data-theme="black"] .btn.primary,
+  :root:not([data-theme="grey"]) button.btn.primary,
+  :root:not([data-theme="grey"]) .btn.primary {
+    background: #3b6998 !important;
+    background-color: #3b6998 !important;
+    border-color: #5b8ec2 !important;
+    color: #eef4fa !important;
+    box-shadow: 0 1px 3px rgba(28, 56, 86, 0.32) !important;
+  }
+  :root[data-theme="black"] button.btn.primary:hover,
+  :root[data-theme="black"] .btn.primary:hover,
+  :root:not([data-theme="grey"]) button.btn.primary:hover,
+  :root:not([data-theme="grey"]) .btn.primary:hover {
+    background: #4679ad !important;
+    background-color: #4679ad !important;
+    border-color: #6da1d6 !important;
+  }
+
+  :root[data-theme="black"] .card,
+  :root[data-theme="black"] .row,
+  :root[data-theme="black"] .log-dock,
+  :root:not([data-theme="grey"]) .card,
+  :root:not([data-theme="grey"]) .row,
+  :root:not([data-theme="grey"]) .log-dock {
+    border-color: rgba(255, 255, 255, 0.06) !important;
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.025) !important;
+  }
+
+  /* --- Opaque card surfaces (no swirl bleed on any tab) + richer Dark Mode depth --- */
+  :root[data-theme="grey"] .card,
+  :root[data-theme="grey"] .row,
+  :root[data-theme="grey"] .log-dock,
+  :root[data-theme="grey"] .store-card,
+  :root[data-theme="grey"] .app-card,
+  :root[data-theme="grey"] .pkg-card,
+  :root[data-theme="grey"] table {
+    background-color: #efece6 !important;
+  }
+
+  :root[data-theme="black"] .card,
+  :root[data-theme="black"] .row,
+  :root[data-theme="black"] .log-dock,
+  :root[data-theme="black"] .store-card,
+  :root[data-theme="black"] .app-card,
+  :root[data-theme="black"] .pkg-card,
+  :root[data-theme="black"] table,
+  :root:not([data-theme="grey"]) .card,
+  :root:not([data-theme="grey"]) .row,
+  :root:not([data-theme="grey"]) .log-dock,
+  :root:not([data-theme="grey"]) .store-card,
+  :root:not([data-theme="grey"]) .app-card,
+  :root:not([data-theme="grey"]) .pkg-card,
+  :root:not([data-theme="grey"]) table {
+    background-color: #1c2128 !important;
+  }
+
+  /* Ensure fixed log dock and panels stay completely above the swirl */
+  main,
+  .container,
+  .panel,
+  .tab-panel {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Subtle dark-mode canvas vignette + brushed slate header sheen */
+  :root[data-theme="black"] body,
+  :root:not([data-theme="grey"]) body {
+    background-color: #11151a !important;
+    background-image:
+      radial-gradient(ellipse 90% 45% at 50% 0%, rgba(72, 92, 118, 0.14), transparent 70%),
+      linear-gradient(180deg, #161b22 0%, #101419 55%, #0c0f13 100%) !important;
+    background-attachment: fixed !important;
+  }
+
+  :root[data-theme="black"] .sticky-top,
+  :root:not([data-theme="grey"]) .sticky-top {
+    background-color: #171c23 !important;
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(0, 0, 0, 0.08) 100%),
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 3px) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.04) !important;
+  }
+
+  /* --- Subtle matte keycap bevel/sheen on buttons (both themes) --- */
+  :root[data-theme="black"] button.btn.primary,
+  :root[data-theme="black"] .btn.primary,
+  :root:not([data-theme="grey"]) button.btn.primary,
+  :root:not([data-theme="grey"]) .btn.primary {
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(0,0,0,0.08) 100%) !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.16) !important;
+  }
+  :root[data-theme="grey"] button.btn.primary,
+  :root[data-theme="grey"] .btn.primary {
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(0,0,0,0.06) 100%) !important;
+    box-shadow: 0 1px 2px rgba(31,35,40,0.18), inset 0 1px 0 rgba(255,255,255,0.22) !important;
+  }
+
+  /* --- Store featured cards: reveal Install button only on tile hover/focus --- */
+  #store-featured .card button.btn.primary,
+  .store-card button.btn.primary,
+  .featured-card button.btn.primary,
+  .featured-grid .card button.btn.primary,
+  .app-card button.btn.primary {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(2px);
+    transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+  #store-featured .card:hover button.btn.primary,
+  #store-featured .card:focus-within button.btn.primary,
+  .store-card:hover button.btn.primary,
+  .store-card:focus-within button.btn.primary,
+  .featured-card:hover button.btn.primary,
+  .featured-card:focus-within button.btn.primary,
+  .featured-grid .card:hover button.btn.primary,
+  .featured-grid .card:focus-within button.btn.primary,
+  .app-card:hover button.btn.primary,
+  .app-card:focus-within button.btn.primary {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  /* --- Warm grey theme: status/update banner + Command Log scrollbar --- */
+  :root[data-theme="grey"] .update-banner,
+  :root[data-theme="grey"] .status-banner,
+  :root[data-theme="grey"] .run-banner,
+  :root[data-theme="grey"] .job-banner,
+  :root[data-theme="grey"] #update-banner,
+  :root[data-theme="grey"] #job-banner,
+  :root[data-theme="grey"] .banner {
+    background: #efece6 !important;
+    background-image: none !important;
+    border: 1px solid rgba(44, 53, 61, 0.14) !important;
+    color: #2c353d !important;
+    box-shadow: 0 2px 6px rgba(31, 35, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+  }
+  :root[data-theme="grey"] .update-banner *,
+  :root[data-theme="grey"] .status-banner *,
+  :root[data-theme="grey"] .run-banner *,
+  :root[data-theme="grey"] .job-banner *,
+  :root[data-theme="grey"] #update-banner *,
+  :root[data-theme="grey"] #job-banner *,
+  :root[data-theme="grey"] .banner * {
+    color: inherit;
+  }
+  :root[data-theme="grey"] .update-banner summary,
+  :root[data-theme="grey"] .job-banner summary,
+  :root[data-theme="grey"] .banner summary {
+    color: #4a545d !important;
+  }
+  :root[data-theme="grey"] .log-dock pre::-webkit-scrollbar,
+  :root[data-theme="grey"] .log-body::-webkit-scrollbar {
+    width: 8px;
+  }
+  :root[data-theme="grey"] .log-dock pre::-webkit-scrollbar-track,
+  :root[data-theme="grey"] .log-body::-webkit-scrollbar-track {
+    background: #e6e2da !important;
+  }
+  :root[data-theme="grey"] .log-dock pre::-webkit-scrollbar-thumb,
+  :root[data-theme="grey"] .log-body::-webkit-scrollbar-thumb {
+    background: #b8b1a6 !important;
+    border-radius: 4px;
+  }
+
+  /* --- Warm grey theme: Activity banner (renderActivityBanner) --- */
+  :root[data-theme="grey"] #activity-banner,
+  :root[data-theme="grey"] .activity-banner,
+  :root[data-theme="grey"] [id*="activity-banner"],
+  :root[data-theme="grey"] [class*="activity-banner"] {
+    background: #efece6 !important;
+    background-image: none !important;
+    border: 1px solid rgba(44, 53, 61, 0.14) !important;
+    color: #2c353d !important;
+    box-shadow: 0 2px 6px rgba(31, 35, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+  }
+  :root[data-theme="grey"] #activity-banner *,
+  :root[data-theme="grey"] .activity-banner *,
+  :root[data-theme="grey"] [id*="activity-banner"] *,
+  :root[data-theme="grey"] [class*="activity-banner"] * {
+    color: inherit;
+  }
+  :root[data-theme="grey"] #activity-banner summary,
+  :root[data-theme="grey"] .activity-banner summary,
+  :root[data-theme="grey"] [class*="activity-banner"] summary {
+    color: #4a545d !important;
+  }
+
+  /* --- Warm grey theme: .progress-banner (Updates / Store / Installed activity box) --- */
+  :root[data-theme="grey"] .progress-banner {
+    background: #efece6 !important;
+    background-image: none !important;
+    border: 1px solid rgba(44, 53, 61, 0.14) !important;
+    color: #2c353d !important;
+    box-shadow: 0 2px 6px rgba(31, 35, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+  }
+  :root[data-theme="grey"] .progress-banner.done {
+    border-left: none !important;
+  }
+  :root[data-theme="grey"] .progress-banner.err-state {
+    border-left: none !important;
+  }
+  :root[data-theme="grey"] .progress-banner strong,
+  :root[data-theme="grey"] .progress-banner div,
+  :root[data-theme="grey"] .progress-banner span:not(.badge):not(.spinner) {
+    color: #2c353d !important;
+  }
+  :root[data-theme="grey"] .progress-banner summary,
+  :root[data-theme="grey"] .progress-banner pre {
+    color: #4a545d !important;
+  }
+  :root[data-theme="grey"] .progress-banner pre {
+    background: #e6e2da !important;
+    border: 1px solid rgba(44, 53, 61, 0.1) !important;
+  }
+
+  /* --- Store featured tiles (.store-tile): reveal Install button only on hover/focus --- */
+  .store-tile button.btn.primary {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(2px);
+    transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .store-tile:hover button.btn.primary,
+  .store-tile:focus-within button.btn.primary {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  /* --- Installed tab: hover-only Uninstall (Basic tiles & Pro rows) --- */
+  #installed-panel .app-tile button.btn.danger,
+  #installed-panel .installed-tile button.btn.danger,
+  #installed-panel .tile button.btn.danger,
+  #installed-panel tr button.btn.danger,
+  .app-tile button.btn.danger,
+  .installed-tile button.btn.danger {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(2px);
+    transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+  #installed-panel .app-tile:hover button.btn.danger,
+  #installed-panel .app-tile:focus-within button.btn.danger,
+  #installed-panel .installed-tile:hover button.btn.danger,
+  #installed-panel .installed-tile:focus-within button.btn.danger,
+  #installed-panel .tile:hover button.btn.danger,
+  #installed-panel .tile:focus-within button.btn.danger,
+  #installed-panel tr:hover button.btn.danger,
+  #installed-panel tr:focus-within button.btn.danger,
+  .app-tile:hover button.btn.danger,
+  .app-tile:focus-within button.btn.danger,
+  .installed-tile:hover button.btn.danger,
+  .installed-tile:focus-within button.btn.danger {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  /* --- Distinct Installed section headers (both themes) --- */
+  :root[data-theme="grey"] .group-head,
+  :root[data-theme="grey"] .card-head {
+    background: #e5e1d8 !important;
+    border-bottom: 1px solid rgba(44, 53, 61, 0.14) !important;
+  }
+  :root[data-theme="black"] .group-head,
+  :root[data-theme="black"] .card-head,
+  :root:not([data-theme="grey"]) .group-head,
+  :root:not([data-theme="grey"]) .card-head {
+    background: #232933 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  }
+
+  /* --- Match section headers & Command Log bar to .sticky-top header (both themes) --- */
+  :root[data-theme="grey"] .group-head,
+  :root[data-theme="grey"] .card-head,
+  :root[data-theme="grey"] .log-dock-head {
+    background-color: #dfd9ce !important;
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(0, 0, 0, 0.04) 100%),
+      repeating-linear-gradient(0deg, rgba(44, 53, 61, 0.015) 0 1px, transparent 1px 3px) !important;
+    border-bottom: 1px solid rgba(44, 53, 61, 0.14) !important;
+    color: #2c353d !important;
+  }
+
+  :root[data-theme="black"] .group-head,
+  :root[data-theme="black"] .card-head,
+  :root[data-theme="black"] .log-dock-head,
+  :root:not([data-theme="grey"]) .group-head,
+  :root:not([data-theme="grey"]) .card-head,
+  :root:not([data-theme="grey"]) .log-dock-head {
+    background-color: #171c23 !important;
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(0, 0, 0, 0.08) 100%),
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  }
+
+  /* --- Exact 1:1 match: section headers & Command Log bar to .sticky-top --- */
+  :root[data-theme="grey"] .group-head,
+  :root[data-theme="grey"] .card-head,
+  :root[data-theme="grey"] .log-dock-head {
+    background: rgba(232, 230, 224, 0.92) !important;
+    background-image: none !important;
+    backdrop-filter: blur(10px) saturate(110%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(110%) !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.16) !important;
+    color: #1f2328 !important;
+    box-shadow: none !important;
+  }
+
+  :root[data-theme="black"] .group-head,
+  :root[data-theme="black"] .card-head,
+  :root[data-theme="black"] .log-dock-head,
+  :root:not([data-theme="grey"]) .group-head,
+  :root:not([data-theme="grey"]) .card-head,
+  :root:not([data-theme="grey"]) .log-dock-head {
+    background: rgba(11, 14, 20, 0.88) !important;
+    background-image: none !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+    box-shadow: none !important;
+  }
+
+  /* --- Warm grey modernization: keep warmth, drop 2010 skeuomorphism --- */
+  :root[data-theme="grey"] .card,
+  :root[data-theme="grey"] .store-tile,
+  :root[data-theme="grey"] .app-tile,
+  :root[data-theme="grey"] .installed-tile {
+    background: #f2efe9 !important;
+    border: 1px solid rgba(31, 35, 40, 0.10) !important;
+    box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04) !important;
+  }
+
+  /* Quiet typographic section headers — no competing glass/blur */
+  :root[data-theme="grey"] .group-head,
+  :root[data-theme="grey"] .card-head {
+    background: transparent !important;
+    background-image: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.10) !important;
+    color: #1f2328 !important;
+    box-shadow: none !important;
+  }
+
+  /* Flat, crisp secondary buttons & pills (no inset bevels) */
+  :root[data-theme="grey"] button.btn:not(.primary):not(.danger),
+  :root[data-theme="grey"] .btn:not(.primary):not(.danger),
+  :root[data-theme="grey"] .pill,
+  :root[data-theme="grey"] .badge {
+    background-image: none !important;
+    box-shadow: none !important;
+    border-color: rgba(31, 35, 40, 0.14) !important;
+  }
+
+  /* Command Log dock: clean solid stone-linen edge, no heavy bevel */
+  :root[data-theme="grey"] .log-dock {
+    box-shadow: 0 8px 24px rgba(31, 35, 40, 0.12) !important;
+    border: 1px solid rgba(31, 35, 40, 0.14) !important;
+  }
+  :root[data-theme="grey"] .log-dock-head {
+    background: rgba(235, 232, 226, 0.96) !important;
+    background-image: none !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.10) !important;
+    box-shadow: none !important;
+  }
+
+  /* Top header: single subtle glass layer, lighter shadow */
+  :root[data-theme="grey"] .sticky-top {
+    background: rgba(235, 232, 226, 0.86) !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.12) !important;
+    box-shadow: 0 1px 0 rgba(31, 35, 40, 0.04) !important;
+  }
+
+  /* --- Stop theme switcher from sticking open after click --- */
+  .header-right:not(:hover) .theme-pop,
+  .header-center:not(:hover) .theme-pop {
+    max-width: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .header-right:hover .theme-pop {
+    max-width: 96px !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  /* --- Show Uninstall & Open actions only when hovering/focusing the app tile --- */
+  .app-tile .btn,
+  .app-tile button,
+  .installed-tile .btn,
+  .installed-tile button,
+  .app-card .btn,
+  .app-card button {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: opacity 0.14s ease !important;
+  }
+
+  .app-tile:hover .btn,
+  .app-tile:hover button,
+  .app-tile:focus-within .btn,
+  .app-tile:focus-within button,
+  .installed-tile:hover .btn,
+  .installed-tile:hover button,
+  .installed-tile:focus-within .btn,
+  .installed-tile:focus-within button,
+  .app-card:hover .btn,
+  .app-card:hover button,
+  .app-card:focus-within .btn,
+  .app-card:focus-within button {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  /* --- Pro Installed row hover + matching stone-linen group headers --- */
+  :root[data-theme="grey"] .group-head {
+    background: rgba(235, 232, 226, 0.92) !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.14) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  }
+
+  .installed-table tbody tr .btn-uninstall,
+  .installed-table tbody tr button[data-action="uninstall"],
+  table.pkg-table tbody tr .danger.btn,
+  table.pkg-table tbody tr button.danger {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+  .installed-table tbody tr:hover .btn-uninstall,
+  .installed-table tbody tr:focus-within .btn-uninstall,
+  .installed-table tbody tr:hover button[data-action="uninstall"],
+  .installed-table tbody tr:focus-within button[data-action="uninstall"],
+  table.pkg-table tbody tr:hover .danger.btn,
+  table.pkg-table tbody tr:focus-within .danger.btn,
+  table.pkg-table tbody tr:hover button.danger,
+  table.pkg-table tbody tr:focus-within button.danger {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* --- Pro-mode Installed row: show Uninstall only on row hover --- */
+  tbody tr button.btn.danger {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: opacity 0.14s ease !important;
+  }
+  tbody tr:hover button.btn.danger,
+  tbody tr:focus-within button.btn.danger {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  /* --- Match .card-head section headers to the top header in warm grey mode --- */
+  :root[data-theme="grey"] .card-head {
+    background: rgba(232, 230, 224, 0.92) !important;
+    border-bottom: 1px solid rgba(31, 35, 40, 0.14) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  }
+
+
+
+
+  /* --- Typewriter brand title on icon hover (exact DOM) --- */
+  .brand-text {
+    overflow: hidden !important;
+    max-width: 0 !important;
+    opacity: 0 !important;
+    margin-left: 0 !important;
+    transition: max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, margin-left 0.2s ease !important;
+  }
+  .brand:hover .brand-text,
+  .brand:focus-within .brand-text,
+  .brand-wrap:hover .brand-text {
+    max-width: 240px !important;
+    opacity: 1 !important;
+    margin-left: 2px !important;
+  }
+  #brand-title {
+    font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, Menlo, monospace !important;
+    text-transform: none !important;
+    font-size: 0.94rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.04em !important;
+    white-space: nowrap !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    line-height: 1 !important;
+  }
+  #brand-title::before {
+    content: ">" !important;
+    margin-right: 7px !important;
+    font-weight: 700 !important;
+    color: #3fb950 !important;
+  }
+  :root[data-theme="grey"] #brand-title::before {
+    color: #1f6feb !important;
+  }
+
+  @keyframes dahBlockCursor {
+    0%, 49% { opacity: 0.85; }
+    50%, 100% { opacity: 0; }
+  }
+
+
+  /* --- Higher-specificity override: mixed-case IBM Plex Mono terminal title --- */
+  :root[data-theme="grey"] #brand-title,
+  :root[data-theme="grey"] .brand-text h1,
+  :root[data-theme="black"] #brand-title,
+  :root[data-theme="black"] .brand-text h1,
+  :root:not([data-theme="grey"]) #brand-title,
+  :root:not([data-theme="grey"]) .brand-text h1 {
+    font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, Menlo, monospace !important;
+    text-transform: none !important;
+    font-variant: normal !important;
+    letter-spacing: 0.02em !important;
+    font-weight: 600 !important;
+  }
+
+
+  /* --- Wider terminal block cursor: solid while typing, blinks once finished while hovering --- */
+  #brand-title::after {
+    content: "" !important;
+    display: inline-block !important;
+    width: 9px !important;
+    height: 1.05em !important;
+    margin-left: 5px !important;
+    background: currentColor !important;
+    opacity: 0.9 !important;
+    animation: none !important;
+  }
+  .brand:hover #brand-title::after,
+  .brand:focus-within #brand-title::after,
+  .brand-wrap:hover #brand-title::after {
+    animation: dahBlockCursor 0.8s steps(1, end) 0.55s infinite !important;
+  }
+  @keyframes dahBlockCursor {
+    0%, 49% { opacity: 0.9; }
+    50%, 100% { opacity: 0; }
+  }
+
+
+  /* --- Remove colored left accent bars across themes --- */
+  .progress-banner.done,
+  .progress-banner.err-state,
+  :root[data-theme="grey"] .progress-banner.done,
+  :root[data-theme="grey"] .progress-banner.err-state,
+  :root[data-theme="black"] .progress-banner.done,
+  :root[data-theme="black"] .progress-banner.err-state {
+    border-left-color: var(--border) !important;
+    border-left-width: 1px !important;
+  }
+
 </style>
 
 <style id="dah-drag-handle-css">
@@ -611,7 +1760,6 @@
   }
 </style>
 
-
 <style id="dah-running-dots-css">
   .running-dots::after {
     content: "";
@@ -628,7 +1776,6 @@
     100% { content: ""; }
   }
 </style>
-
 
 <style id="dah-store-grid-css">
   .store-tile-grid {
@@ -668,7 +1815,6 @@
   }
 </style>
 
-
 <style id="dah-basic-store-css">
   body.basic #search-src,
   body.mode-basic #search-src,
@@ -680,19 +1826,26 @@
 </style>
 
   <link rel="icon" type="image/png" href="/dah-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
 <div class="sticky-top">
   <header>
-    <div class="brand" ondblclick="toggleSimpleMode()" title="Debian App Hub">
-      <div class="brand-mark" aria-hidden="true">
-        <img src="/dah-icon.png" alt="" width="42" height="42" style="display:block;border-radius:10px;object-fit:cover;">
-      </div>
-      <div class="brand-text">
-        <h1 id="brand-title">Debian App Hub</h1>
+    <div class="brand-wrap">
+      <div class="brand" ondblclick="toggleSimpleMode()" title="Debian App Hub">
+        <a href="https://github.com/pink-blancmange/DAH" target="_blank" rel="noopener noreferrer" class="brand-link" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;">
+          <div class="brand-mark" aria-hidden="true">
+            <img src="/dah-icon.png" alt="" width="42" height="42" style="display:block;border-radius:10px;object-fit:cover;">
+          </div>
+          <div class="brand-text">
+            <h1 id="brand-title">Debian App Hub</h1>
+          </div>
+        </a>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div class="header-center">
       <nav>
         <button id="tab-updates" class="active" onclick="switchTab('updates')">Updates</button>
         <button id="tab-store" onclick="switchTab('store')">Store</button>
@@ -703,6 +1856,12 @@
           <span id="kernel-nav-badge" class="badge warn" style="display:none;padding:1px 6px;">New</span>
         </button>
       </nav>
+</div>
+    <div class="header-right">
+      <div class="theme-pop" role="group" aria-label="Theme">
+        <button type="button" class="theme-swatch black" data-theme-set="black" title="Dark theme" onclick="setDahTheme('black')"></button>
+        <button type="button" class="theme-swatch grey" data-theme-set="grey" title="Warm grey theme" onclick="setDahTheme('grey')"></button>
+      </div>
       <div id="mode-switch" class="mode-switch" role="group" aria-label="Interface Mode">
         <button id="mode-btn-pro" type="button" class="active" onclick="setSimpleMode(false)" title="Workbench Pro Mode (Kernel, DKMS &amp; raw logs)">Pro</button>
         <button id="mode-btn-simple" type="button" onclick="setSimpleMode(true)" title="Everyday Basic Mode (Clean desktop apps &amp; safe updates)">Basic</button>
@@ -890,9 +2049,9 @@ function renderActivityBanner() {
         </div>
         ${dismissBtn}
       </div>
-      <div class="muted" style="font-size:0.83rem;margin-top:6px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(latest)}</div>
+      ${activityState !== 'done' ? `<div class="muted" style="font-size:0.83rem;margin-top:8px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(latest)}</div>` : ''}
       ${activityLines.length > 1 ? `
-        <details style="margin-top:8px;">
+        <details style="margin-top:10px;">
           <summary class="muted" style="cursor:pointer;font-size:0.78rem;user-select:none;">Show activity log (${activityLines.length} lines)</summary>
           <pre style="margin:8px 0 0;padding:10px;background:#080a0f;border:1px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:0.76rem;max-height:160px;overflow:auto;white-space:pre-wrap;color:#c9d1d9;">${recentLog}</pre>
         </details>
@@ -1154,13 +2313,13 @@ let activeStoreSources = { flatpak: false, snap: false };
 function renderStoreLinksFooter() {
   const links = [];
   if (activeStoreSources.flatpak) {
-    links.push('<a href="https://flathub.org" target="_blank" rel="noopener noreferrer" style="color:#58a6ff;text-decoration:none;font-weight:500;">Flathub ↗</a>');
+    links.push('<a href="https://flathub.org" target="_blank" rel="noopener noreferrer" style="color:#4a6b8a;text-decoration:none;font-weight:600;">Flathub ↗</a>');
   }
   if (activeStoreSources.snap) {
     links.push('<a href="https://snapcraft.io/store" target="_blank" rel="noopener noreferrer" style="color:#3fb950;text-decoration:none;font-weight:500;">Snapcraft ↗</a>');
   }
   if (!links.length) return '';
-  return `<div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.84rem;color:#8b949e;"><span>Browse apps on:</span>${links.join('<span aria-hidden="true">·</span>')}</div>`;
+  return `<div class="store-browse-footer" style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.84rem;color:#8b949e;"><span>Browse apps on:</span>${links.join('<span aria-hidden="true">·</span>')}</div>`;
 }
 
 function formatCheckedTime(raw) {
@@ -1236,7 +2395,7 @@ function renderSearchResults() {
       </tr>
     `).join('');
   const btnStyle = active => active
-    ? 'padding:3px 9px;font-size:0.78rem;background:rgba(88,166,255,0.2);color:#e6edf3;border-color:#58a6ff;'
+    ? 'padding:3px 9px;font-size:0.78rem;background:rgba(82,115,148,0.18);color:#2c353d;border-color:rgba(82,115,148,0.45);'
     : 'padding:3px 9px;font-size:0.78rem;';
   outEl.innerHTML = `
       <div class="card">
@@ -1350,7 +2509,12 @@ function srcBadge(src) {
   return `<span class="badge ${cls}">${esc(src)}</span>`;
 }
 
-function updateHoldButton() {}
+function updateHoldButton(held) {
+  const badge = document.getElementById('badge-hold-kernel');
+  if (!badge) return;
+  badge.style.display = held ? 'inline-flex' : 'none';
+  badge.className = 'badge ' + (held ? 'held-pill' : 'ok');
+}
 
 async function bootKernel(kver) {
   if (!confirm(`Reboot into ${kver} now?`)) return;
@@ -1457,7 +2621,7 @@ async function pollKernel(fresh = false) {
         primaryBtn = `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="trialReboot(this.getAttribute('data-kver'))">2. Reboot to Test (${esc(avail.targetUname)})</button>`;
       } else if (avail.alreadyStaged && !avail.stagedDkmsReady) {
         stageStatus = `<span class="badge bad">Staged, but DKMS build failed</span>`;
-        primaryBtn = `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot This Kernel</button>`;
+        primaryBtn = `<button class="btn warn" type="button" onclick="bootKernel('${esc(avail.targetUname || '')}')" title="One-shot reboot into this kernel via GRUB">Boot This Kernel</button>`;
       }
 
       upgradeCard = `
@@ -1549,7 +2713,6 @@ async function pollKernel(fresh = false) {
           <tbody>${rows}</tbody>
         </table>
       </div>
-      ${renderStoreLinksFooter()}
     `;
 
     const simpleKernelNote = simpleMode ? `
@@ -1669,7 +2832,6 @@ async function saveAppImageDir(ev, opts = {}) {
     appendLog('Config error: ' + e);
   }
 }
-
 
 function initSourceDragSort() {
   const container = document.getElementById('sources-sortable');
@@ -2157,49 +3319,7 @@ function renderFeaturedStore(data) {
       <button class="btn" style="padding:4px 12px;font-size:0.8rem;" onclick="shuffleFeaturedGrid()">Shuffle</button>
     </div>
     <div class="store-tile-grid">${tiles}</div>
-    <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);font-size:0.84rem;color:#8b949e;">
-      <span>Browse apps on:</span>
-      <a href="https://flathub.org" target="_blank" rel="noopener noreferrer" style="color:#58a6ff;text-decoration:none;font-weight:500;">Flathub ↗</a>
-      <span aria-hidden="true">·</span>
-      <a href="https://snapcraft.io/store" target="_blank" rel="noopener noreferrer" style="color:#3fb950;text-decoration:none;font-weight:500;">Snapcraft ↗</a>
-    </div>
-  `;
-  return;
-
-  const cards = visibleSections.map(sec => {
-    const rows = (sec.items || []).map(it => `
-      <tr>
-        <td>${renderPkgIdentity(it)}</td>
-        <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
-        <td>${it.version ? `<code>${esc(it.version)}</code>` : '<span class="muted">-</span>'}</td>
-        <td class="muted">${esc(it.description)}</td>
-        <td style="text-align:right;white-space:nowrap;">${it.installed
-          ? '<span class="badge ok">Installed</span>'
-          : `<button class="btn primary" style="padding:4px 11px;font-size:0.8rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installFeaturedBtn(this)">Install</button>`}</td>
-      </tr>
-    `).join('');
-    return `
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <span>${esc(sec.title)}</span>
-            ${sec.subtitle ? `<span class="muted" style="margin-left:10px;font-size:0.8rem;">${esc(sec.subtitle)}</span>` : ''}
-          </div>
-        </div>
-        <table>
-          <thead><tr><th>Package / App</th><th>Source</th><th>Version</th><th>Description</th><th></th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    `;
-  }).join('');
-
-  outEl.innerHTML = `
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${pills}</div>
-      <button class="btn" style="padding:4px 11px;font-size:0.8rem;" onclick="featuredCache=null; loadFeaturedStore(true);">Refresh Feeds</button>
-    </div>
-    ${cards}
+    ${renderStoreLinksFooter()}
   `;
 }
 
@@ -2429,7 +3549,7 @@ function renderInstalled() {
         ` : ''}
         ${it.protected
           ? '<span class="badge" title="Essential system, library, or driver package">Protected</span>'
-          : `<button class="btn danger" style="padding:3px 8px;font-size:0.77rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="removeBtn(this)">Remove</button>`}
+          : `<button class="btn danger" style="padding:3px 8px;font-size:0.77rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="removeBtn(this)">Uninstall</button>`}
       </div></td>
     </tr>
   `;
@@ -2670,5 +3790,71 @@ initMode().then(() => {
 });
 setInterval(() => pollKernel(false), 30000);
 </script>
+
+<script>
+(function() {
+  const apply = (t) => {
+    const theme = (t === "grey") ? "grey" : "black";
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll(".theme-swatch").forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-theme-set") === theme);
+    });
+  };
+  window.setDahTheme = function(t) {
+    const theme = (t === "grey") ? "grey" : "black";
+    try { localStorage.setItem("dah-theme", theme); } catch (_) {}
+    apply(theme);
+  };
+  let saved = "black";
+  try { saved = localStorage.getItem("dah-theme") || "black"; } catch (_) {}
+  apply(saved);
+  document.addEventListener("DOMContentLoaded", () => apply(saved));
+})();
+</script>
+
+
+
+
+
+<script>
+(() => {
+  const brand = document.querySelector(".brand-wrap") || document.querySelector(".brand");
+  const titleEl = document.getElementById("brand-title");
+  if (!brand || !titleEl) return;
+
+  const fullText = (titleEl.textContent || "Debian App Hub").trim();
+  let timer = null;
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+
+  const runTypewriter = () => {
+    stop();
+    titleEl.classList.remove("typing-done");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      titleEl.textContent = fullText;
+      titleEl.classList.add("typing-done");
+      return;
+    }
+    titleEl.textContent = "";
+    let i = 0;
+    timer = setInterval(() => {
+      i += 1;
+      titleEl.textContent = fullText.slice(0, i);
+      if (i >= fullText.length) {
+        stop();
+        titleEl.classList.add("typing-done");
+      }
+    }, 36);
+  };
+
+  brand.addEventListener("pointerenter", runTypewriter);
+  brand.addEventListener("focusin", runTypewriter);
+  brand.addEventListener("pointerleave", () => {
+    stop();
+    titleEl.classList.remove("typing-done");
+    titleEl.textContent = fullText;
+  });
+})();
+</script>
+
 </body>
 </html>
