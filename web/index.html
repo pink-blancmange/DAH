@@ -1807,7 +1807,7 @@
     justify-content: space-between;
     gap: 10px;
     padding: 14px;
-    background: var(--card, rgba(255,255,255,0.03));
+    background: var(--panel, #121720);
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 10px;
     transition: border-color 140ms ease, background-color 140ms ease;
@@ -1841,6 +1841,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style id="dah-flat-dark-tiles">
+  :root[data-theme="black"] .store-tile,
+  :root:not([data-theme="grey"]) .store-tile {
+    background: #1c2128 !important;
+    background-image: none !important;
+  }
+  :root[data-theme="black"] body::before,
+  :root:not([data-theme="grey"]) body::before {
+    display: none !important;
+  }
+</style>
 </head>
 <body>
 <div class="sticky-top">
@@ -2000,6 +2012,11 @@ let installedCache = [];
 let lastBranchHeld = false;
 let simpleMode = false;
 let latestKernelReport = null;
+
+function getCsrfToken() {
+  const m = document.querySelector('meta[name="dah-csrf"]');
+  return m ? m.getAttribute('content') : '';
+}
 
 let proUnlocked = false;
 let activityLines = [];
@@ -2633,7 +2650,7 @@ async function pollKernel(fresh = false) {
         primaryBtn = `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="trialReboot(this.getAttribute('data-kver'))">2. Reboot to Test (${esc(avail.targetUname)})</button>`;
       } else if (avail.alreadyStaged && !avail.stagedDkmsReady) {
         stageStatus = `<span class="badge bad">Staged, but DKMS build failed</span>`;
-        primaryBtn = `<label class="muted" style="display:inline-flex;align-items:center;gap:6px;margin-right:8px;"><input type="checkbox" onchange="this.closest('.card').querySelector('.force-boot-btn').disabled = !this.checked"> I know what I'm doing</label><button class="btn warn force-boot-btn" type="button" disabled onclick="bootKernel('${esc(avail.targetUname || '')}')" title="One-shot reboot into this kernel via GRUB despite DKMS failure">Boot Once (Next Reboot)</button>`;
+        primaryBtn = `<label class="muted" style="display:inline-flex;align-items:center;gap:6px;margin-right:8px;"><input type="checkbox" onchange="this.closest('.card').querySelector('.force-boot-btn').disabled = !this.checked"> I know what I'm doing</label><button class="btn warn force-boot-btn" type="button" disabled data-kver="${esc(avail.targetUname || '')}" onclick="bootKernel(this.getAttribute('data-kver'))" title="One-shot reboot into this kernel via GRUB despite DKMS failure">Boot Once (Next Reboot)</button>`;
       }
 
       upgradeCard = `
@@ -2750,7 +2767,7 @@ async function saveDKMSModules(ev) {
   try {
     const res = await fetch('/api/config', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-DAH-Token': getCsrfToken() },
       body: JSON.stringify({ dkmsModules: mods })
     });
     const data = await res.json();
@@ -2810,7 +2827,7 @@ async function saveAppImageDir(ev, opts = {}) {
   try {
     const res = await fetch('/api/config', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-DAH-Token': getCsrfToken() },
       body: JSON.stringify(payload)
     });
     const data = await res.json();
@@ -3006,7 +3023,7 @@ function renderSimpleUpdates(data) {
         <span class="badge ok">Active · Drivers Protected</span>
       </div>
       <div style="padding:12px 15px;color:var(--muted);font-size:0.86rem;">
-        System kernel updates are automatically tested against your Wi-Fi, camera, and graphics drivers before being applied to help keep your hardware working smoothly after a reboot. If you ever run into hardware issues after an update, switch to <strong>Pro</strong> mode for kernel management and rollback.
+        System kernel updates are automatically tested against your Wi-Fi, camera, and graphics drivers before being applied so your hardware stays working after a reboot. DAH also keeps the three newest kernels installed side by side, giving you a quick fallback if a recent release misbehaves—switch to <strong>Pro</strong> mode anytime for kernel management, one-shot GRUB testing, or rollback.
       </div>
     </div>
   `;
@@ -3749,7 +3766,7 @@ async function runStream(payload) {
   try {
     const res = await fetch('/api/stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-DAH-Token': getCsrfToken() },
       body: JSON.stringify(payload)
     });
     await consumeSSE(res);

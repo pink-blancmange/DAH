@@ -5,13 +5,16 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"debug/elf"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -38,7 +41,16 @@ var (
 	kernelMetaI = "linux-image-" + hostArch
 	kernelMetaH = "linux-headers-" + hostArch
 	kernelHoldP = []string{kernelMetaI, kernelMetaH}
+	csrfToken   = generateCSRFToken()
 )
+
+func generateCSRFToken() string {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
+}
 
 func detectHostArch() string {
 	if out, err := exec.Command("dpkg", "--print-architecture").Output(); err == nil {
@@ -91,10 +103,10 @@ type PackageItem struct {
 	Title       string `json:"title,omitempty"`
 	Version     string `json:"version,omitempty"`
 	NewVersion  string `json:"newVersion,omitempty"`
-	Source      string `json:"source"` // "apt", "custom-repo", "flatpak", "snap", "appimage"
+	Source      string `json:"source"`
 	Origin      string `json:"origin,omitempty"`
 	Description string `json:"description,omitempty"`
-	UpdateState string `json:"updateState,omitempty"` // "up-to-date", "update-available", "no-metadata"
+	UpdateState string `json:"updateState,omitempty"`
 	UpdateURL   string `json:"updateUrl,omitempty"`
 	MenuAdded   bool   `json:"menuAdded,omitempty"`
 	Installed   bool   `json:"installed,omitempty"`
@@ -125,13 +137,13 @@ type UpdatesResponse struct {
 }
 
 type KernelCheck struct {
-	Version    string          `json:"version"`
-	Branch     string          `json:"branch"`
-	Running    bool            `json:"running"`
-	Held       bool            `json:"held"`
-	ModuleOK   map[string]bool `json:"moduleOk"`
-	Healthy    bool            `json:"healthy"`
-	Issues     []string        `json:"issues,omitempty"`
+	Version  string          `json:"version"`
+	Branch   string          `json:"branch"`
+	Running  bool            `json:"running"`
+	Held     bool            `json:"held"`
+	ModuleOK map[string]bool `json:"moduleOk"`
+	Healthy  bool            `json:"healthy"`
+	Issues   []string        `json:"issues,omitempty"`
 }
 
 type KernelAvailable struct {
@@ -257,6 +269,7 @@ var (
 	activeJob  JobState
 	kernelMu   sync.RWMutex
 	lastKernel KernelReport
+	httpClient = &http.Client{Timeout: 8 * time.Second}
 )
 
 func findDKMS() string {
@@ -336,6 +349,23 @@ func appImageIconsDir() string {
 	return filepath.Join(home, ".local", "state", "dah", "icons")
 }
 
+func safeAppImageBase(target string) (string, string, error) {
+	base := filepath.Base(strings.TrimSpace(target))
+	if base == "" || base == "." || base == "/" || !strings.HasSuffix(strings.ToLower(base), ".appimage") {
+		return "", "", errors.New("invalid AppImage name")
+	}
+	dir, err := filepath.Abs(appImageDir())
+	if err != nil {
+		return "", "", err
+	}
+	full := filepath.Join(dir, base)
+	rel, err := filepath.Rel(dir, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return "", "", errors.New("AppImage path escapes configured directory")
+	}
+	return base, full, nil
+}
+
 func extractAppImageComment(appImagePath, fallback string) string {
 	tmpDir, err := os.MkdirTemp("", "dah-ai-desc-*")
 	if err != nil {
@@ -412,7 +442,6 @@ func normalizeModules(mods []string) []string {
 	return out
 }
 
-
 func refreshDesktopDatabase() {
 	home, _ := os.UserHomeDir()
 	appsDir := filepath.Join(home, ".local", "share", "applications")
@@ -450,7 +479,6 @@ func handlePickFolder(w http.ResponseWriter, r *http.Request) {
 
 	out, err := cmd.Output()
 	if err != nil {
-		// User cancelled dialog
 		writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
 		return
 	}
@@ -654,7 +682,6 @@ func cleanAppImageTitle(filename string) string {
 	return res
 }
 
-// findAppImageSquashOffset locates the embedded SquashFS magic ("hsqs") inside an AppImage ELF binary.
 func findAppImageSquashOffset(path string) int64 {
 	f, err := os.Open(path)
 	if err != nil {
@@ -666,7 +693,6 @@ func findAppImageSquashOffset(path string) int64 {
 	if err != nil && n < 64 {
 		return -1
 	}
-	// SquashFS superblock starts after the ELF runtime (typically >= 32KB)
 	const minOff = 32768
 	if n <= minOff {
 		return -1
@@ -677,7 +703,6 @@ func findAppImageSquashOffset(path string) int64 {
 	return -1
 }
 
-// inspectAppImageMetadata extracts the bundle's real .desktop Name= and icon via unsquashfs (cross-arch safe) or --appimage-extract.
 func inspectAppImageMetadata(ctx context.Context, fullPath string, baseName string) (title string, savedIcon string) {
 	tmpDir, err := os.MkdirTemp("", "dah-ai-*")
 	if err != nil {
@@ -706,7 +731,6 @@ func inspectAppImageMetadata(ctx context.Context, fullPath string, baseName stri
 			cmd.Dir = tmpDir
 			_ = cmd.Run()
 		}
-		// If .DirIcon is a relative symlink whose target wasn't at root, extract that target explicitly
 		dirIconPath := filepath.Join(squashRoot, ".DirIcon")
 		if info, lerr := os.Lstat(dirIconPath); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
 			if linkDest, rerr := os.Readlink(dirIconPath); rerr == nil {
@@ -743,7 +767,6 @@ func inspectAppImageMetadata(ctx context.Context, fullPath string, baseName stri
 		}
 	}
 
-	// Pick the best bundled icon (.DirIcon target, matching iconKey, or largest .png/.svg)
 	_ = os.MkdirAll(appImageIconsDir(), 0o755)
 	cleanStem := strings.ToLower(regexp.MustCompile(`[^a-zA-Z0-9._-]+`).ReplaceAllString(strings.TrimSuffix(baseName, filepath.Ext(baseName)), "-"))
 
@@ -959,12 +982,12 @@ func readAppImageUpdateInfo(path string) string {
 	return strings.TrimSpace(string(data))
 }
 
-func queryGitHubRelease(ctx context.Context, client *http.Client, owner, repo, pattern, localName, savedTag string) (state, origin, newVer, dlURL string) {
+func queryGitHubRelease(ctx context.Context, owner, repo, pattern, localName, savedTag string) (state, origin, newVer, dlURL string) {
 	origin = "github:" + owner + "/" + repo
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/releases/latest", owner, repo)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := client.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil || resp.StatusCode != 200 {
 		if resp != nil {
 			resp.Body.Close()
@@ -1007,18 +1030,17 @@ func queryGitHubRelease(ctx context.Context, client *http.Client, owner, repo, p
 
 func checkSingleAppImageUpdate(ctx context.Context, path, name string, info os.FileInfo, saved AppImageMeta) (state, origin, newVer, dlURL string) {
 	upd := readAppImageUpdateInfo(path)
-	client := &http.Client{Timeout: 8 * time.Second}
 
 	if saved.GitHubRepo != "" && strings.Contains(saved.GitHubRepo, "/") {
 		parts := strings.SplitN(saved.GitHubRepo, "/", 2)
-		return queryGitHubRelease(ctx, client, parts[0], parts[1], "", name, saved.Tag)
+		return queryGitHubRelease(ctx, parts[0], parts[1], "", name, saved.Tag)
 	}
 
 	if strings.HasPrefix(upd, "gh-releases-zsync|") {
 		parts := strings.Split(upd, "|")
 		if len(parts) >= 5 {
 			pattern := strings.TrimSuffix(parts[4], ".zsync")
-			return queryGitHubRelease(ctx, client, parts[1], parts[2], pattern, name, saved.Tag)
+			return queryGitHubRelease(ctx, parts[1], parts[2], pattern, name, saved.Tag)
 		}
 	}
 
@@ -1028,7 +1050,7 @@ func checkSingleAppImageUpdate(ctx context.Context, path, name string, info os.F
 		if u, err := url.Parse(targetURL); err == nil && u.Host != "" {
 			origin = u.Host
 			req, _ := http.NewRequestWithContext(ctx, http.MethodHead, targetURL, nil)
-			if resp, err := client.Do(req); err == nil {
+			if resp, err := httpClient.Do(req); err == nil {
 				resp.Body.Close()
 				if resp.StatusCode == 200 && info != nil && resp.ContentLength > 0 && resp.ContentLength != info.Size() {
 					return "update-available", origin, fmt.Sprintf("%.1f MB", float64(resp.ContentLength)/(1024*1024)), targetURL
@@ -1042,7 +1064,7 @@ func checkSingleAppImageUpdate(ctx context.Context, path, name string, info os.F
 		if u, err := url.Parse(saved.SourceURL); err == nil && u.Host != "" {
 			origin = u.Host
 			req, _ := http.NewRequestWithContext(ctx, http.MethodHead, saved.SourceURL, nil)
-			if resp, err := client.Do(req); err == nil {
+			if resp, err := httpClient.Do(req); err == nil {
 				resp.Body.Close()
 				if resp.StatusCode == 200 && info != nil && resp.ContentLength > 0 && resp.ContentLength != info.Size() {
 					return "update-available", origin, fmt.Sprintf("%.1f MB", float64(resp.ContentLength)/(1024*1024)), saved.SourceURL
@@ -1218,7 +1240,7 @@ func detectAvailableKernel(ctx context.Context, runningKernel string, kernels []
 		}
 	}
 
-	if avail.CandidateMeta != "" && hasCmd("apt-cache") {
+	if avail.CandidateMeta != "" {
 		showOut, err := runShort(ctx, 15*time.Second, "apt-cache", "show", kernelMetaI+"="+avail.CandidateMeta)
 		if err == nil {
 			reDep := regexp.MustCompile(`linux-image-([0-9]+\.[0-9]+\.[0-9]+[^\s,)]*-` + regexp.QuoteMeta(hostArch) + `)`)
@@ -2019,7 +2041,6 @@ func fetchInstalled(ctx context.Context) ([]PackageItem, []string) {
 	return list, errs
 }
 
-
 type FeaturedSection struct {
 	ID       string        `json:"id"`
 	Title    string        `json:"title"`
@@ -2037,17 +2058,16 @@ type featuredCacheEntry struct {
 }
 
 var (
-	featuredCacheMu   sync.RWMutex
-	featuredFeeds     = map[string]featuredCacheEntry{}
-	debianFeedOffset  int
+	featuredCacheMu sync.RWMutex
+	featuredFeeds   = map[string]featuredCacheEntry{}
 )
 
 func fetchFlathubCollection(ctx context.Context, collection string, limit int, forceRefresh bool) []PackageItem {
 	featuredCacheMu.RLock()
 	if !forceRefresh {
 		if ent, ok := featuredFeeds[collection]; ok && len(ent.items) > 0 && time.Since(ent.fetchedAt) < 30*time.Minute {
-		cached := make([]PackageItem, len(ent.items))
-		copy(cached, ent.items)
+			cached := make([]PackageItem, len(ent.items))
+			copy(cached, ent.items)
 			featuredCacheMu.RUnlock()
 			return cached
 		}
@@ -2060,8 +2080,7 @@ func fetchFlathubCollection(ctx context.Context, collection string, limit int, f
 		return nil
 	}
 	req.Header.Set("User-Agent", "DAH-DebianAppHub/0.1")
-	client := &http.Client{Timeout: 8 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil
 	}
@@ -2119,112 +2138,6 @@ func fetchFlathubCollection(ctx context.Context, collection string, limit int, f
 		featuredCacheMu.Unlock()
 	}
 	return out
-}
-
-func fetchLiveDebianPrograms(ctx context.Context, instSet map[string]bool, forceRefresh bool) []PackageItem {
-	if !hasCmd("apt-cache") {
-		return nil
-	}
-	// Build candidate pool dynamically from local AppStream desktop metadata (titleMap) + apt-cache search
-	titleMap := loadAppTitleMap(ctx)
-	var names []string
-	seen := map[string]bool{}
-
-	// 1. Pull real desktop applications advertised by configured Debian & custom APT repos (via AppStream)
-	for k, title := range titleMap {
-		if strings.Contains(k, ":") || title == "" {
-			continue
-		}
-		if instSet["apt:"+k] || instSet["custom-repo:"+k] || seen[k] {
-			continue
-		}
-		if strings.HasPrefix(k, "lib") || strings.HasSuffix(k, "-common") || strings.HasSuffix(k, "-data") || strings.HasSuffix(k, "-dev") {
-			continue
-		}
-		seen[k] = true
-		names = append(names, k)
-	}
-	sort.Strings(names)
-
-	// Rotate daily by default, and advance immediately whenever the user clicks Refresh Feeds
-	if len(names) > 18 {
-		featuredCacheMu.Lock()
-		if forceRefresh {
-			debianFeedOffset += 12
-		}
-		step := debianFeedOffset
-		featuredCacheMu.Unlock()
-		offset := ((time.Now().YearDay() * 7) + step) % len(names)
-		names = append(names[offset:], names[:offset]...)
-		names = names[:18]
-	}
-
-	// 2. Fallback to live apt-cache search if AppStream metadata isn't populated on this host
-	if true {
-		out, err := runShort(ctx, 10*time.Second, "apt-cache", "search", "--names-only", "^(g|k|x|xfce4|mate|gnome|vlc|gimp|inkscape|audacity|blender|kate|okular|geany|mousepad|thunar|pcmanfm)")
-		if err == nil {
-			for _, line := range strings.Split(out, "\n") {
-				parts := strings.SplitN(strings.TrimSpace(line), " - ", 2)
-				name := strings.TrimSpace(parts[0])
-				if name == "" || instSet["apt:"+name] || seen[name] || strings.HasPrefix(name, "lib") || strings.HasSuffix(name, "-dev") || strings.HasSuffix(name, "-common") || strings.HasSuffix(name, "-data") || strings.HasSuffix(name, "-doc") {
-					continue
-				}
-				seen[name] = true
-				names = append(names, name)
-				if len(names) >= 36 {
-					break
-				}
-			}
-		}
-	}
-
-	if len(names) == 0 {
-		return nil
-	}
-
-	// Fetch live descriptions via apt-cache show
-	descMap := map[string]string{}
-	showArgs := append([]string{"show"}, names...)
-	if showOut, err := runShort(ctx, 10*time.Second, "apt-cache", showArgs...); err == nil {
-		var curPkg string
-		for _, line := range strings.Split(showOut, "\n") {
-			if strings.HasPrefix(line, "Package:") {
-				curPkg = strings.TrimSpace(strings.TrimPrefix(line, "Package:"))
-			} else if strings.HasPrefix(line, "Description:") || strings.HasPrefix(line, "Description-en:") {
-				if curPkg != "" && descMap[curPkg] == "" {
-					idx := strings.Index(line, ":")
-					descMap[curPkg] = strings.TrimSpace(line[idx+1:])
-				}
-			}
-		}
-	}
-
-	customMap, verMap := aptPolicyDetails(ctx, names)
-	var outList []PackageItem
-	for _, name := range names {
-		ver := verMap[name]
-		if ver == "" {
-			continue
-		}
-		srcType := "apt"
-		origin := "debian"
-		if host, ok := customMap[name]; ok {
-			srcType = "custom-repo"
-			origin = host
-		}
-		outList = append(outList, PackageItem{
-			Name:        name,
-			Title:       titleMap[name],
-			Version:     ver,
-			Source:      srcType,
-			Origin:      origin,
-			Description: descMap[name],
-		})
-		if len(outList) >= 10 {
-			break
-		}
-	}
-	return outList
 }
 
 func fetchLiveSnapFeatured(ctx context.Context, instSet map[string]bool) []PackageItem {
@@ -2371,9 +2284,7 @@ func buildFeaturedStore(ctx context.Context, forceRefresh bool) FeaturedResponse
 		}
 	}
 
-	return FeaturedResponse{
-		Sections: sections,
-	}
+	return FeaturedResponse{Sections: sections}
 }
 
 func expandSearchTerms(query string) []string {
@@ -2595,20 +2506,30 @@ func searchPackages(ctx context.Context, query, source string) ([]PackageItem, [
 	}
 	results = deduped
 
-	qLowSort := strings.ToLower(query)
+	qLow := strings.ToLower(query)
+	var filtered []PackageItem
+	for _, it := range results {
+		if strings.Contains(strings.ToLower(it.Name), qLow) ||
+			strings.Contains(strings.ToLower(it.Title), qLow) ||
+			strings.Contains(strings.ToLower(it.Description), qLow) {
+			filtered = append(filtered, it)
+		}
+	}
+	results = filtered
+
 	rankScore := func(it PackageItem) int {
 		name := strings.ToLower(it.Name)
 		title := strings.ToLower(it.Title)
 		desc := strings.ToLower(it.Description)
 		score := 0
 		switch {
-		case name == qLowSort || title == qLowSort:
+		case name == qLow || title == qLow:
 			score = 100
-		case strings.HasPrefix(name, qLowSort) || strings.HasPrefix(title, qLowSort):
+		case strings.HasPrefix(name, qLow) || strings.HasPrefix(title, qLow):
 			score = 80
-		case strings.Contains(name, qLowSort) || strings.Contains(title, qLowSort):
+		case strings.Contains(name, qLow) || strings.Contains(title, qLow):
 			score = 50
-		case strings.Contains(desc, qLowSort):
+		case strings.Contains(desc, qLow):
 			score = 20
 		}
 		if it.Verified {
@@ -2635,38 +2556,8 @@ func searchPackages(ctx context.Context, query, source string) ([]PackageItem, [
 		return li < lj
 	})
 
-	qLow := strings.ToLower(query)
-	var filtered []PackageItem
-	for _, it := range results {
-		if strings.Contains(strings.ToLower(it.Name), qLow) ||
-			strings.Contains(strings.ToLower(it.Title), qLow) ||
-			strings.Contains(strings.ToLower(it.Description), qLow) {
-			filtered = append(filtered, it)
-		}
-	}
-	results = filtered
-
-	sort.SliceStable(results, func(i, j int) bool {
-		ni := strings.ToLower(results[i].Name)
-		nj := strings.ToLower(results[j].Name)
-		ti := strings.ToLower(results[i].Title)
-		tj := strings.ToLower(results[j].Title)
-		ei := ni == qLow || ti == qLow || strings.HasPrefix(ni, qLow+"-") || strings.HasPrefix(ti, qLow+" ") || strings.Contains(ni, "."+qLow)
-		ej := nj == qLow || tj == qLow || strings.HasPrefix(nj, qLow+"-") || strings.HasPrefix(tj, qLow+" ") || strings.Contains(nj, "."+qLow)
-		if ei != ej {
-			return ei
-		}
-		pi := strings.Contains(ni, qLow) || strings.Contains(ti, qLow)
-		pj := strings.Contains(nj, qLow) || strings.Contains(tj, qLow)
-		if pi != pj {
-			return pi
-		}
-		return false
-	})
-
 	return results, errs
 }
-
 
 func fetchFlathubVerified(ctx context.Context, query string) map[string]string {
 	out := make(map[string]string)
@@ -2687,7 +2578,7 @@ func fetchFlathubVerified(ctx context.Context, query string) map[string]string {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "dah/0.1")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return out
 	}
@@ -2700,7 +2591,6 @@ func fetchFlathubVerified(ctx context.Context, query string) map[string]string {
 		Hits []struct {
 			AppID                 string `json:"app_id"`
 			VerificationVerified  bool   `json:"verification_verified"`
-			VerificationMethod    string `json:"verification_method"`
 			VerificationWebsite   string `json:"verification_website"`
 			VerificationLoginName string `json:"verification_login_name"`
 			VerificationProvider  string `json:"verification_login_provider"`
@@ -2797,6 +2687,9 @@ func previewPackageRemoval(ctx context.Context, source, target string) (RemovePr
 		}
 		rep.Notes = append(rep.Notes, "Removes the Snap package and creates a standard Snap data snapshot.")
 	case "appimage":
+		if _, _, err := safeAppImageBase(rep.Target); err != nil {
+			return rep, err
+		}
 		rep.Notes = append(rep.Notes, "Deletes the portable .AppImage binary, cached icon, and desktop menu shortcut.")
 	default:
 		return rep, errors.New("unknown package source")
@@ -2804,26 +2697,24 @@ func previewPackageRemoval(ctx context.Context, source, target string) (RemovePr
 	return rep, nil
 }
 
-func buildPruneOldKernelsScript(privStr string, keep int) string {
-	_ = privStr
+// buildPruneOldKernelsScript uses a for-loop (not a piped subshell) so pruned counters survive.
+func buildPruneOldKernelsScript(keep int) string {
 	if keep < 2 {
 		keep = 2
 	}
-	return fmt.Sprintf(`echo "=== Kernel retention check (keeping up to %d kernels, ${running:-$(uname -r)} always protected) ==="
-held_pkgs=$(apt-mark showhold 2>/dev/null || true)
-imgs=$(dpkg-query -W -f='${Package}	${Status}
-' 'linux-image-*' 2>/dev/null \
-  | awk -F'	' '$2 ~ /install ok installed/ && $1 !~ /^linux-image-(amd64|arm64|i386|cloud-|rt-)/ {print $1}' \
+	return fmt.Sprintf(`held_pkgs=$(apt-mark showhold 2>/dev/null || true)
+imgs=$(dpkg-query -W -f='${Package}\t${Status}\n' 'linux-image-*' 2>/dev/null \
+  | awk -F'\t' '$2 ~ /install ok installed/ && $1 !~ /^linux-image-(amd64|arm64|i386|cloud-|rt-)/ {print $1}' \
   | sort -V)
 total=$(printf '%%s\n' "$imgs" | grep -c . || true)
+echo "=== Kernel retention check (keeping up to %d kernels, ${running:-$(uname -r)} always protected) ==="
 if [ "$total" -le %d ]; then
   echo "Only ${total} versioned kernels installed; nothing to prune."
 else
   excess=$((total - %d))
   pruned=0
   running_k="${running:-$(uname -r)}"
-  printf '%%s\n' "$imgs" | while IFS= read -r pkg; do
-    [ -z "$pkg" ] && continue
+  for pkg in $imgs; do
     [ "$excess" -le 0 ] && break
     kver="${pkg#linux-image-}"
     if [ "$kver" = "$running_k" ]; then
@@ -2845,62 +2736,10 @@ else
     excess=$((excess - 1))
     pruned=$((pruned + 1))
   done
-  if [ "${pruned:-0}" -gt 0 ]; then
+  if [ "$pruned" -gt 0 ]; then
     apt-get autoremove -y || true
   fi
 fi`, keep, keep, keep)
-}
-
-
-type KernelRetryState struct {
-	Kernel   string `json:"kernel"`
-	FailedAt string `json:"failedAt"`
-}
-
-func kernelRetryFilePath() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "state", "dah", "kernel_retry.json")
-}
-
-func loadKernelRetry() KernelRetryState {
-	var st KernelRetryState
-	if b, err := os.ReadFile(kernelRetryFilePath()); err == nil {
-		_ = json.Unmarshal(b, &st)
-	}
-	return st
-}
-
-func saveKernelRetry(kver string) {
-	_ = os.MkdirAll(filepath.Dir(kernelRetryFilePath()), 0o755)
-	st := KernelRetryState{
-		Kernel:   kver,
-		FailedAt: time.Now().UTC().Format(time.RFC3339),
-	}
-	b, _ := json.MarshalIndent(st, "", "  ")
-	_ = os.WriteFile(kernelRetryFilePath(), b, 0o644)
-}
-
-func clearKernelRetry() {
-	_ = os.Remove(kernelRetryFilePath())
-}
-
-func isKernelInCooldown(kver string, retryDays int) (bool, string) {
-	if retryDays <= 0 || kver == "" {
-		return false, ""
-	}
-	st := loadKernelRetry()
-	if st.Kernel != kver || st.FailedAt == "" {
-		return false, ""
-	}
-	t, err := time.Parse(time.RFC3339, st.FailedAt)
-	if err != nil {
-		return false, ""
-	}
-	retryAt := t.Add(time.Duration(retryDays) * 24 * time.Hour)
-	if time.Now().UTC().Before(retryAt) {
-		return true, retryAt.Local().Format("2006-01-02 15:04")
-	}
-	return false, ""
 }
 
 func validatePkgTarget(target string) error {
@@ -2957,8 +2796,23 @@ func checkUpdateHealth(ctx context.Context) UpdateHealth {
 	return h
 }
 
+func rewriteDesktopExecInGo(oldDesktop, oldPath, newPath string) {
+	b, err := os.ReadFile(oldDesktop)
+	if err != nil {
+		return
+	}
+	updated := strings.ReplaceAll(string(b), oldPath, newPath)
+	_ = os.WriteFile(oldDesktop, []byte(updated), 0o644)
+}
+
 func buildCommand(req ActionRequest) (string, []string, error) {
 	switch req.Action {
+	case "hold-kernel":
+		return wrapPrivilegedCmd("apt-mark", append([]string{"hold"}, kernelHoldP...)...)
+
+	case "unhold-kernel":
+		return wrapPrivilegedCmd("apt-mark", append([]string{"unhold"}, kernelHoldP...)...)
+
 	case "fix-updates":
 		script := `set -e
 echo "=== Step 1: Finishing any interrupted dpkg configurations ==="
@@ -3000,9 +2854,9 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 		return wrapPrivilegedScript(script)
 
 	case "track-appimage":
-		base := filepath.Base(strings.TrimSpace(req.Target))
-		if !strings.HasSuffix(strings.ToLower(base), ".appimage") {
-			return "", nil, errors.New("invalid AppImage name")
+		base, _, err := safeAppImageBase(req.Target)
+		if err != nil {
+			return "", nil, err
 		}
 		val := strings.TrimSpace(req.Extra)
 		if val == "" {
@@ -3013,8 +2867,8 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 		if ghRepoRe.MatchString(val) {
 			entry.GitHubRepo = val
 			entry.SourceURL = ""
-		} else if strings.HasPrefix(val, "http://") || strings.HasPrefix(val, "https://") {
-			entry.SourceURL = val
+		} else if parsed, perr := url.Parse(val); perr == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+			entry.SourceURL = parsed.String()
 			entry.GitHubRepo = ""
 		} else {
 			return "", nil, errors.New("must be GitHub owner/repo or http(s)://... URL")
@@ -3024,8 +2878,10 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 		return "echo", []string{fmt.Sprintf("Saved update source (%s) for %s", val, base)}, nil
 
 	case "desktop-appimage":
-		base := filepath.Base(strings.TrimSpace(req.Target))
-		fullPath := filepath.Join(appImageDir(), base)
+		base, fullPath, err := safeAppImageBase(req.Target)
+		if err != nil {
+			return "", nil, err
+		}
 		if _, err := os.Stat(fullPath); err != nil {
 			return "", nil, errors.New("AppImage file not found")
 		}
@@ -3059,8 +2915,10 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 		return "echo", []string{fmt.Sprintf("Added '%s' to application menu (%s)", dispName, dPath)}, nil
 
 	case "launch-appimage":
-		base := filepath.Base(strings.TrimSpace(req.Target))
-		fullPath := filepath.Join(appImageDir(), base)
+		base, fullPath, err := safeAppImageBase(req.Target)
+		if err != nil {
+			return "", nil, err
+		}
 		if _, err := os.Stat(fullPath); err != nil {
 			return "", nil, errors.New("AppImage file not found")
 		}
@@ -3068,34 +2926,7 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 		script := fmt.Sprintf("nohup %q >/dev/null 2>&1 &\necho 'Launched %s'", fullPath, base)
 		return "sh", []string{"-c", script}, nil
 
-	case "trial-reboot":
-		kver := strings.TrimSpace(req.Target)
-		if kver == "" || !pkgNameRe.MatchString(kver) {
-			return "", nil, errors.New("invalid target kernel version")
-		}
-		script := fmt.Sprintf(`set -euo pipefail
-running=$(uname -r)
-KVER=%q
-ENTRY=$(awk -v k="$KVER" '
-  /menuentry / && $0 ~ k {
-    if (match($0, /'''[^''']+'''/)) {
-      print substr($0, RSTART+1, RLENGTH-2)
-      exit
-    }
-  }
-' /boot/grub/grub.cfg)
-if [ -z "$ENTRY" ]; then
-  echo "Could not find a GRUB entry for $KVER in /boot/grub/grub.cfg" >&2
-  exit 1
-fi
-echo "=== One-shot trial boot: $KVER (default stays $running; manual rollback via GRUB/boot-kernel if needed) ==="
-grub-reboot "$ENTRY"
-echo "=== Rebooting into $KVER ==="
-systemctl reboot
-`, kver)
-		return wrapPrivilegedScript(script)
-
-	case "boot-kernel":
+	case "trial-reboot", "boot-kernel":
 		kver := strings.TrimSpace(req.Target)
 		if kver == "" || !pkgNameRe.MatchString(kver) {
 			return "", nil, errors.New("invalid target kernel version")
@@ -3124,7 +2955,7 @@ systemctl reboot`, kver)
 		if keepN <= 0 {
 			keepN = 3
 		}
-		script := "set -e\nrunning=$(uname -r)\n" + buildPruneOldKernelsScript("", keepN)
+		script := "set -e\nrunning=$(uname -r)\n" + buildPruneOldKernelsScript(keepN)
 		return wrapPrivilegedScript(script)
 
 	case "stage-kernel":
@@ -3151,8 +2982,6 @@ systemctl reboot`, kver)
 		}
 		script := fmt.Sprintf(`set -e
 running=$(uname -r)
-echo "=== Step 0: Pinning current working kernel ($running) as fallback ==="
-
 echo "=== Step 1: Staging %s and %s alongside $running ==="
 apt-get update
 apt-get install -y %s %s
@@ -3201,23 +3030,21 @@ fi
 apt-get purge -y linux-image-%s linux-headers-%s || true
 apt-get autoremove -y
 rm -rf /lib/modules/%s 2>/dev/null || true
-echo "Removed kernel %s."`, kver, kver, kver, kver, kver, kver)
+echo "Removed kernel %s."`, kver, kver, kver, kver, kver, kver, kver)
 		return wrapPrivilegedScript(script)
 
 	case "update-all", "safe-update":
 		var preSteps string
 		var postSteps string
-		if req.Action == "safe-update" || req.Action == "update-all" || req.Action == "hold-kernel" || req.Action == "unhold-kernel" || req.Action == "stage-kernel" || req.Action == "purge-kernel" || req.Action == "prune-kernels" {
-			kctx, kcancel := context.WithTimeout(context.Background(), 15*time.Second)
-			krep := evaluateKernelsAndDKMS(kctx, false)
-			kcancel()
-			preSteps = `running=$(uname -r)
-`
-			if krep.Available.HasUpdate && krep.Available.TargetUname != "" && pkgNameRe.MatchString(krep.Available.TargetUname) {
-				tk := krep.Available.TargetUname
-				imgPkg := "linux-image-" + tk
-				hdrPkg := "linux-headers-" + tk
-				preSteps += fmt.Sprintf(`echo "=== Pre-flight Kernel Safety Check: testing DKMS drivers on %s ==="
+		kctx, kcancel := context.WithTimeout(context.Background(), 15*time.Second)
+		krep := evaluateKernelsAndDKMS(kctx, false)
+		kcancel()
+		preSteps = "running=$(uname -r)\n"
+		if krep.Available.HasUpdate && krep.Available.TargetUname != "" && pkgNameRe.MatchString(krep.Available.TargetUname) {
+			tk := krep.Available.TargetUname
+			imgPkg := "linux-image-" + tk
+			hdrPkg := "linux-headers-" + tk
+			preSteps += fmt.Sprintf(`echo "=== Pre-flight Kernel Safety Check: testing DKMS drivers on %s ==="
 apt-get update
 if apt-get install -y %s %s; then
   dkms_ok=1
@@ -3241,14 +3068,14 @@ if apt-get install -y %s %s; then
   fi
 fi
 `, tk, imgPkg, hdrPkg, tk, tk, tk, tk, tk, tk, tk, imgPkg, hdrPkg)
+		}
+		pruneBlock := ""
+		if req.Action == "update-all" {
+			if keepN := loadConfig().EffectiveKeepKernels(); keepN > 0 {
+				pruneBlock = "\n" + buildPruneOldKernelsScript(keepN) + "\n"
 			}
-			pruneBlock := ""
-			if req.Action == "update-all" {
-				if keepN := loadConfig().EffectiveKeepKernels(); keepN > 0 {
-					pruneBlock = "\n" + buildPruneOldKernelsScript("", keepN) + "\n"
-				}
-			}
-			postSteps = fmt.Sprintf(`
+		}
+		postSteps = fmt.Sprintf(`
 if command -v dkms >/dev/null 2>&1; then
   if dkms status | grep -viE ": installed$" | grep -q .; then
     echo "FLAGGED: incomplete DKMS build detected." >&2
@@ -3257,7 +3084,6 @@ if command -v dkms >/dev/null 2>&1; then
 fi
 running=$(uname -r)
 %secho "Update complete: system & hardware drivers verified."`, pruneBlock)
-		}
 
 		var body string
 		switch req.Source {
@@ -3328,21 +3154,22 @@ exit 1`, req.Target, req.Target)
 
 	case "install-appimage-url":
 		u, err := url.Parse(strings.TrimSpace(req.Target))
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.HasSuffix(strings.ToLower(u.Path), ".appimage") {
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || !strings.HasSuffix(strings.ToLower(u.Path), ".appimage") {
 			return "", nil, errors.New("provide a valid http(s) URL ending in .AppImage")
 		}
-		fname := filepath.Base(u.Path)
-		if !pkgNameRe.MatchString(fname) {
-			return "", nil, errors.New("invalid AppImage filename in URL")
+		fname, dest, err := safeAppImageBase(filepath.Base(u.Path))
+		if err != nil {
+			return "", nil, err
 		}
-		dir := appImageDir()
-		dest := filepath.Join(dir, fname)
 
 		meta := loadAppImageMeta()
 		prev := AppImageMeta{}
 		if req.Replace != "" {
-			prev = meta[filepath.Base(req.Replace)]
-			delete(meta, filepath.Base(req.Replace))
+			oldBase, _, rerr := safeAppImageBase(req.Replace)
+			if rerr == nil {
+				prev = meta[oldBase]
+				delete(meta, oldBase)
+			}
 		}
 		if prev.GitHubRepo != "" {
 			meta[fname] = prev
@@ -3352,32 +3179,38 @@ exit 1`, req.Target, req.Target)
 		saveAppImageMeta(meta)
 
 		var rmOld string
-		if req.Replace != "" && filepath.Base(req.Replace) != fname {
-			oldBase := filepath.Base(req.Replace)
-			oldPath := filepath.Join(dir, oldBase)
-			oldDesktop := desktopFilePath(oldBase)
-			newDesktop := desktopFilePath(fname)
-			rmOld = fmt.Sprintf("rm -f %q\nif [ -f %q ]; then sed 's|%s|%s|g' %q > %q && rm -f %q; fi\n", oldPath, oldDesktop, oldPath, dest, oldDesktop, newDesktop, oldDesktop)
+		if req.Replace != "" {
+			oldBase, oldPath, rerr := safeAppImageBase(req.Replace)
+			if rerr == nil && oldBase != fname {
+				oldDesktop := desktopFilePath(oldBase)
+				rewriteDesktopExecInGo(oldDesktop, oldPath, dest)
+				rmOld = fmt.Sprintf("rm -f %q\n", oldPath)
+			}
 		}
 		script := fmt.Sprintf("set -e\ncurl -fL --progress-bar %q -o %q\nchmod +x %q\n%secho 'Installed AppImage to %s'", u.String(), dest, dest, rmOld, dest)
 		return "sh", []string{"-c", script}, nil
 
 	case "remove":
-		if err := validatePkgTarget(req.Target); err != nil {
-			return "", nil, err
-		}
 		switch req.Source {
 		case "apt", "custom-repo":
+			if err := validatePkgTarget(req.Target); err != nil {
+				return "", nil, err
+			}
 			return wrapPrivilegedCmd("apt-get", "remove", "-y", req.Target)
 		case "flatpak":
+			if err := validatePkgTarget(req.Target); err != nil {
+				return "", nil, err
+			}
 			return "flatpak", []string{"uninstall", "-y", req.Target}, nil
 		case "snap":
+			if err := validatePkgTarget(req.Target); err != nil {
+				return "", nil, err
+			}
 			return wrapPrivilegedCmd("snap", "remove", req.Target)
 		case "appimage":
-			base := filepath.Base(req.Target)
-			targetPath := filepath.Join(appImageDir(), base)
-			if !strings.HasSuffix(strings.ToLower(targetPath), ".appimage") {
-				return "", nil, errors.New("invalid AppImage target")
+			base, targetPath, err := safeAppImageBase(req.Target)
+			if err != nil {
+				return "", nil, err
 			}
 			meta := loadAppImageMeta()
 			if meta[base].IconPath != "" {
@@ -3414,6 +3247,27 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func requireSameOriginMutation(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return true
+	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		if u, err := url.Parse(origin); err == nil {
+			host := u.Hostname()
+			if host != "127.0.0.1" && host != "localhost" && host != "::1" && u.Host != r.Host {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin request blocked"})
+				return false
+			}
+		}
+	}
+	tok := strings.TrimSpace(r.Header.Get("X-DAH-Token"))
+	if tok == "" || tok != csrfToken {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "missing or invalid CSRF token"})
+		return false
+	}
+	return true
 }
 
 func streamJobToResponse(w http.ResponseWriter, r *http.Request) {
@@ -3678,6 +3532,11 @@ func main() {
 	if v := strings.TrimSpace(os.Getenv("DAH_ADDR")); v != "" {
 		addr = v
 	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && os.Getenv("DAH_ALLOW_REMOTE") != "1" {
+			log.Printf("WARNING: DAH_ADDR=%s binds outside loopback without authentication; set DAH_ALLOW_REMOTE=1 to acknowledge", addr)
+		}
+	}
 
 	go func() {
 		initCtx, initCancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -3705,7 +3564,8 @@ func main() {
 
 	mux.HandleFunc("/api/mode", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"simple": defaultSimple,
+			"simple":    defaultSimple,
+			"csrfToken": csrfToken,
 		})
 	})
 
@@ -3727,8 +3587,9 @@ func main() {
 			http.Error(w, "failed to load UI", http.StatusInternalServerError)
 			return
 		}
+		htmlStr := strings.Replace(string(data), "</head>", fmt.Sprintf(`<meta name="dah-csrf" content="%s">`+"\n</head>", csrfToken), 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(data)
+		_, _ = w.Write([]byte(htmlStr))
 	})
 
 	mux.HandleFunc("/api/pick-folder", handlePickFolder)
@@ -3738,9 +3599,12 @@ func main() {
 			return
 		}
 		if r.Method == http.MethodPost {
+			if !requireSameOriginMutation(w, r) {
+				return
+			}
 			var req struct {
 				AppConfig
-				CreateDir     bool `json:"createDir"`
+				CreateDir     bool  `json:"createDir"`
 				MoveAppImages *bool `json:"moveAppImages"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -3777,7 +3641,6 @@ func main() {
 					return
 				}
 
-				// Check if oldDir has any .AppImage files
 				var appImages []string
 				if entries, err := os.ReadDir(oldDir); err == nil {
 					for _, e := range entries {
@@ -3800,18 +3663,13 @@ func main() {
 						src := filepath.Join(oldDir, name)
 						dst := filepath.Join(newDir, name)
 						if err := os.Rename(src, dst); err != nil {
-							// Cross-filesystem fallback
 							if b, rerr := os.ReadFile(src); rerr == nil {
 								if werr := os.WriteFile(dst, b, 0o755); werr == nil {
 									_ = os.Remove(src)
 								}
 							}
 						}
-						dPath := desktopFilePath(name)
-						if db, err := os.ReadFile(dPath); err == nil {
-							updated := strings.ReplaceAll(string(db), src, dst)
-							_ = os.WriteFile(dPath, []byte(updated), 0o644)
-						}
+						rewriteDesktopExecInGo(desktopFilePath(name), src, dst)
 						movedCount++
 					}
 					if movedCount > 0 {
@@ -3853,19 +3711,44 @@ func main() {
 		defer cancel()
 		refresh := r.URL.Query().Get("refresh") == "1"
 
+		var errsMu sync.Mutex
 		var errs []string
-		aptList, customList, aErr := fetchAptUpdates(ctx, refresh)
-		if aErr != "" {
-			errs = append(errs, aErr)
+		addErr := func(msg string) {
+			if msg == "" {
+				return
+			}
+			errsMu.Lock()
+			errs = append(errs, msg)
+			errsMu.Unlock()
 		}
-		fpList, fpInst, fhEnabled, fpErr := fetchFlatpakUpdates(ctx)
-		if fpErr != "" {
-			errs = append(errs, fpErr)
-		}
-		snapList, snapInst, snapErr := fetchSnapUpdates(ctx)
-		if snapErr != "" {
-			errs = append(errs, snapErr)
-		}
+
+		var aptList, customList, fpList, snapList, aiList []PackageItem
+		var fpInst, fhEnabled, snapInst bool
+		var wg sync.WaitGroup
+		wg.Add(4)
+		go func() {
+			defer wg.Done()
+			var aErr string
+			aptList, customList, aErr = fetchAptUpdates(ctx, refresh)
+			addErr(aErr)
+		}()
+		go func() {
+			defer wg.Done()
+			var fpErr string
+			fpList, fpInst, fhEnabled, fpErr = fetchFlatpakUpdates(ctx)
+			addErr(fpErr)
+		}()
+		go func() {
+			defer wg.Done()
+			var snapErr string
+			snapList, snapInst, snapErr = fetchSnapUpdates(ctx)
+			addErr(snapErr)
+		}()
+		go func() {
+			defer wg.Done()
+			aiList = fetchAppImages(ctx, true)
+		}()
+		wg.Wait()
 
 		writeJSON(w, http.StatusOK, UpdatesResponse{
 			Health:           checkUpdateHealth(ctx),
@@ -3874,7 +3757,7 @@ func main() {
 			CustomRepo:       customList,
 			Flatpak:          fpList,
 			Snap:             snapList,
-			AppImage:         fetchAppImages(ctx, true),
+			AppImage:         aiList,
 			AppImageDir:      appImageDir(),
 			FlatpakInstalled: fpInst,
 			FlathubEnabled:   fhEnabled,
@@ -3941,6 +3824,9 @@ func main() {
 		}
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET or POST required"})
+			return
+		}
+		if !requireSameOriginMutation(w, r) {
 			return
 		}
 		var req ActionRequest
