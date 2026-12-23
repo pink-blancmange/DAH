@@ -3055,7 +3055,7 @@ function renderSimpleUpdates(data) {
     if (sysRows.length) {
       const renderPill = r => {
         const label = r.title || r.name || 'package';
-        const ver = r.available || r.version || '';
+        const ver = r.newVersion || r.version || '';
         return `<span class="badge" style="font-size:0.75rem;font-weight:500;">${esc(label)}${ver ? ` <span class="muted">→ ${esc(ver)}</span>` : ''}</span>`;
       };
       const limit = 8;

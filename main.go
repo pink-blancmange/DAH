@@ -464,14 +464,16 @@ func handlePickFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
 	desktop := strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP"))
 	var cmd *exec.Cmd
 	if strings.Contains(desktop, "kde") && hasCmd("kdialog") {
-		cmd = exec.Command("kdialog", "--getexistingdirectory", start)
+		cmd = exec.CommandContext(ctx, "kdialog", "--getexistingdirectory", start)
 	} else if hasCmd("zenity") {
-		cmd = exec.Command("zenity", "--file-selection", "--directory", "--filename="+start+"/", "--title=Select AppImages Folder")
+		cmd = exec.CommandContext(ctx, "zenity", "--file-selection", "--directory", "--filename="+start+"/", "--title=Select AppImages Folder")
 	} else if hasCmd("kdialog") {
-		cmd = exec.Command("kdialog", "--getexistingdirectory", start)
+		cmd = exec.CommandContext(ctx, "kdialog", "--getexistingdirectory", start)
 	} else {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "Install zenity or kdialog to use the folder picker, or type the path manually."})
 		return
@@ -1120,7 +1122,9 @@ func fetchAppImages(ctx context.Context, checkRemote bool) []PackageItem {
 
 		state, origin, newVer, dlURL := "no-metadata", "local file", "", ""
 		if checkRemote {
-			state, origin, newVer, dlURL = checkSingleAppImageUpdate(ctx, fullPath, name, info, saved)
+			rctx, rcancel := context.WithTimeout(ctx, 5*time.Second)
+			state, origin, newVer, dlURL = checkSingleAppImageUpdate(rctx, fullPath, name, info, saved)
+			rcancel()
 		} else {
 			if saved.GitHubRepo != "" {
 				origin = "github:" + saved.GitHubRepo
@@ -2805,6 +2809,10 @@ func rewriteDesktopExecInGo(oldDesktop, oldPath, newPath string) {
 	_ = os.WriteFile(oldDesktop, []byte(updated), 0o644)
 }
 
+func shQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
+}
+
 func buildCommand(req ActionRequest) (string, []string, error) {
 	switch req.Action {
 	case "hold-kernel":
@@ -2906,6 +2914,7 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 
 		dPath := desktopFilePath(base)
 		_ = os.MkdirAll(filepath.Dir(dPath), 0o755)
+		dispName = strings.NewReplacer("\r", " ", "\n", " ").Replace(strings.TrimSpace(dispName))
 		comment := extractAppImageComment(fullPath, dispName+" AppImage")
 		content := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%q\nIcon=%s\nTerminal=false\nCategories=Utility;\n", dispName, comment, fullPath, iconField)
 		if err := os.WriteFile(dPath, []byte(content), 0o644); err != nil {
@@ -2923,7 +2932,7 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 			return "", nil, errors.New("AppImage file not found")
 		}
 		_ = os.Chmod(fullPath, 0o755)
-		script := fmt.Sprintf("nohup %q >/dev/null 2>&1 &\necho 'Launched %s'", fullPath, base)
+		script := fmt.Sprintf("nohup %s >/dev/null 2>&1 &\necho 'Launched %s'", shQuote(fullPath), base)
 		return "sh", []string{"-c", script}, nil
 
 	case "trial-reboot", "boot-kernel":
@@ -2932,7 +2941,7 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 			return "", nil, errors.New("invalid target kernel version")
 		}
 		script := fmt.Sprintf(`set -e
-KVER=%q
+KVER=%s
 ENTRY=$(awk -F"'" -v k="Linux $KVER" '
   /^submenu / { sub_id = $4 }
   /menuentry / && index($2, k) > 0 && index($2, "recovery") == 0 {
@@ -2947,7 +2956,7 @@ fi
 echo "Setting one-shot boot entry: $ENTRY"
 grub-reboot "$ENTRY"
 echo "Rebooting into $KVER..."
-systemctl reboot`, kver)
+systemctl reboot`, shQuote(kver))
 		return wrapPrivilegedScript(script)
 
 	case "prune-kernels":
@@ -3105,27 +3114,21 @@ running=$(uname -r)
 			ais := fetchAppImages(ctx, true)
 			cancel()
 			dir := appImageDir()
-			meta := loadAppImageMeta()
-			metaChanged := false
+
 			for _, ai := range ais {
 				if ai.UpdateState == "update-available" && ai.UpdateURL != "" {
 					if u, err := url.Parse(ai.UpdateURL); err == nil {
 						fname := filepath.Base(u.Path)
 						dest := filepath.Join(dir, fname)
 						oldPath := filepath.Join(dir, ai.Name)
-						body += fmt.Sprintf("curl -fL --progress-bar %q -o %q && chmod +x %q\n", u.String(), dest, dest)
+						body += fmt.Sprintf("curl -fL --progress-bar %s -o %s && chmod +x %s\n", shQuote(u.String()), shQuote(dest), shQuote(dest))
 						if fname != ai.Name {
-							body += fmt.Sprintf("rm -f %q\n", oldPath)
-							meta[fname] = meta[ai.Name]
-							delete(meta, ai.Name)
-							metaChanged = true
+							body += fmt.Sprintf("if [ -s %s ]; then rm -f %s; fi\n", shQuote(dest), shQuote(oldPath))
 						}
 					}
 				}
 			}
-			if metaChanged {
-				saveAppImageMeta(meta)
-			}
+
 		}
 		return wrapPrivilegedScript("set -e\n" + body + postSteps)
 
@@ -3184,10 +3187,10 @@ exit 1`, req.Target, req.Target)
 			if rerr == nil && oldBase != fname {
 				oldDesktop := desktopFilePath(oldBase)
 				rewriteDesktopExecInGo(oldDesktop, oldPath, dest)
-				rmOld = fmt.Sprintf("rm -f %q\n", oldPath)
+				rmOld = fmt.Sprintf("rm -f %s\n", shQuote(oldPath))
 			}
 		}
-		script := fmt.Sprintf("set -e\ncurl -fL --progress-bar %q -o %q\nchmod +x %q\n%secho 'Installed AppImage to %s'", u.String(), dest, dest, rmOld, dest)
+		script := fmt.Sprintf("set -e\ncurl -fL --progress-bar %s -o %s\nchmod +x %s\n%secho 'Installed AppImage to %s'", shQuote(u.String()), shQuote(dest), shQuote(dest), rmOld, dest)
 		return "sh", []string{"-c", script}, nil
 
 	case "remove":
@@ -3846,7 +3849,8 @@ func main() {
 		streamJobToResponse(w, r)
 	})
 
-	stateDir := filepath.Join(os.Getenv("HOME"), ".local", "state", "dah")
+	home, _ := os.UserHomeDir()
+	stateDir := filepath.Join(home, ".local", "state", "dah")
 	_ = os.MkdirAll(stateDir, 0o755)
 
 	log.Printf("DAH (Debian App Hub) listening on http://%s", addr)
