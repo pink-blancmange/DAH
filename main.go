@@ -190,6 +190,7 @@ type JobState struct {
 	Label   string
 	Lines   []string
 	Subs    map[chan string]struct{}
+	cancel  context.CancelFunc
 }
 
 func (j *JobState) start(label string) bool {
@@ -225,6 +226,7 @@ func (j *JobState) finish(finalMsg string) {
 		j.Lines = append(j.Lines, finalMsg)
 	}
 	j.Running = false
+	j.cancel = nil
 	for ch := range j.Subs {
 		if finalMsg != "" {
 			select {
@@ -266,10 +268,12 @@ func (j *JobState) unsubscribe(ch chan string) {
 }
 
 var (
-	activeJob  JobState
-	kernelMu   sync.RWMutex
-	lastKernel KernelReport
-	httpClient = &http.Client{Timeout: 8 * time.Second}
+	activeJob   JobState
+	kernelMu    sync.RWMutex
+	lastKernel  KernelReport
+	ioStateMu   sync.RWMutex
+	httpClient  = &http.Client{Timeout: 8 * time.Second}
+	safeBaseRe  = regexp.MustCompile(`^[A-Za-z0-9._+-]+\.appimage$`)
 )
 
 func findDKMS() string {
@@ -334,6 +338,33 @@ func wrapPrivilegedCmd(cmd string, cmdArgs ...string) (string, []string, error) 
 	return priv[0], args, nil
 }
 
+func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".dah-tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
+
 func configFilePath() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".config", "dah", "config.json")
@@ -351,7 +382,7 @@ func appImageIconsDir() string {
 
 func safeAppImageBase(target string) (string, string, error) {
 	base := filepath.Base(strings.TrimSpace(target))
-	if base == "" || base == "." || base == "/" || !strings.HasSuffix(strings.ToLower(base), ".appimage") {
+	if base == "" || base == "." || base == "/" || !strings.HasSuffix(strings.ToLower(base), ".appimage") || !safeBaseRe.MatchString(base) {
 		return "", "", errors.New("invalid AppImage name")
 	}
 	dir, err := filepath.Abs(appImageDir())
@@ -542,9 +573,8 @@ func saveConfig(cfg AppConfig) error {
 		}
 		existing.KeepKernels = &v
 	}
-	_ = os.MkdirAll(filepath.Dir(configFilePath()), 0o755)
 	b, _ := json.MarshalIndent(existing, "", "  ")
-	return os.WriteFile(configFilePath(), b, 0o644)
+	return atomicWriteFile(configFilePath(), b, 0o644)
 }
 
 func appImageDir() string {
@@ -552,6 +582,8 @@ func appImageDir() string {
 }
 
 func loadAppImageMeta() map[string]AppImageMeta {
+	ioStateMu.RLock()
+	defer ioStateMu.RUnlock()
 	m := map[string]AppImageMeta{}
 	if b, err := os.ReadFile(stateFilePath()); err == nil {
 		_ = json.Unmarshal(b, &m)
@@ -560,9 +592,10 @@ func loadAppImageMeta() map[string]AppImageMeta {
 }
 
 func saveAppImageMeta(m map[string]AppImageMeta) {
-	_ = os.MkdirAll(filepath.Dir(stateFilePath()), 0o755)
+	ioStateMu.Lock()
+	defer ioStateMu.Unlock()
 	b, _ := json.MarshalIndent(m, "", "  ")
-	_ = os.WriteFile(stateFilePath(), b, 0o644)
+	_ = atomicWriteFile(stateFilePath(), b, 0o644)
 }
 
 func runShort(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error) {
@@ -1005,7 +1038,7 @@ func queryGitHubRelease(ctx context.Context, owner, repo, pattern, localName, sa
 			BrowserDownloadURL string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&rel) != nil {
+	if json.NewDecoder(io.LimitReader(resp.Body, 4*1024*1024)).Decode(&rel) != nil {
 		return "up-to-date", origin, "", ""
 	}
 	for _, a := range rel.Assets {
@@ -2104,7 +2137,7 @@ func fetchFlathubCollection(ctx context.Context, collection string, limit int, f
 			VerificationProvider string `json:"verification_login_provider"`
 		} `json:"hits"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4*1024*1024)).Decode(&parsed); err != nil {
 		return nil
 	}
 
@@ -2600,7 +2633,7 @@ func fetchFlathubVerified(ctx context.Context, query string) map[string]string {
 			VerificationProvider  string `json:"verification_login_provider"`
 		} `json:"hits"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4*1024*1024)).Decode(&parsed); err != nil {
 		return out
 	}
 	for _, h := range parsed.Hits {
@@ -3330,6 +3363,9 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 
 		bgCtx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 		defer cancel()
+		activeJob.mu.Lock()
+		activeJob.cancel = cancel
+		activeJob.mu.Unlock()
 
 		cmd := exec.CommandContext(bgCtx, bin, args...)
 		cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive")
@@ -3366,7 +3402,11 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 		}
 
 		if werr := <-waitCh; werr != nil {
-			activeJob.finish("ERROR: command failed (" + werr.Error() + ")")
+			if errors.Is(bgCtx.Err(), context.Canceled) {
+				activeJob.finish("CANCELED.")
+			} else {
+				activeJob.finish("ERROR: command failed (" + werr.Error() + ")")
+			}
 		} else {
 			activeJob.finish("Finished.")
 		}
@@ -3818,6 +3858,27 @@ func main() {
 			return
 		}
 		writeJSON(w, http.StatusOK, prev)
+	})
+
+	mux.HandleFunc("/api/cancel", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+			return
+		}
+		if !requireSameOriginMutation(w, r) {
+			return
+		}
+		activeJob.mu.Lock()
+		cfn := activeJob.cancel
+		running := activeJob.Running
+		activeJob.mu.Unlock()
+		if !running || cfn == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"cancelled": false})
+			return
+		}
+		cfn()
+		activeJob.appendLine("--- cancellation requested ---")
+		writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
 	})
 
 	mux.HandleFunc("/api/stream", func(w http.ResponseWriter, r *http.Request) {

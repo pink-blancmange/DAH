@@ -1886,6 +1886,7 @@
         <button type="button" class="theme-swatch black" data-theme-set="black" title="Dark theme" onclick="setDahTheme('black')"></button>
         <button type="button" class="theme-swatch grey" data-theme-set="grey" title="Warm grey theme" onclick="setDahTheme('grey')"></button>
       </div>
+      <button id="btn-notify" class="btn" type="button" style="padding:4px 9px;font-size:0.75rem;" onclick="toggleBrowserNotify()" title="Enable or disable browser notifications">Alerts</button>
       <div id="mode-switch" class="mode-switch" role="group" aria-label="Interface Mode">
         <button id="mode-btn-pro" type="button" class="active" onclick="setSimpleMode(false)" title="Workbench Pro Mode (Kernel, DKMS &amp; raw logs)">Pro</button>
         <button id="mode-btn-simple" type="button" onclick="setSimpleMode(true)" title="Everyday Basic Mode (Clean desktop apps &amp; safe updates)">Basic</button>
@@ -2000,6 +2001,7 @@
       <span id="log-preview" class="log-preview">Ready.</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+      <button id="btn-cancel-job" class="btn danger" style="display:none;padding:2px 9px;font-size:0.75rem;" onclick="cancelActiveJob(event)">Cancel</button>
       <button class="btn" style="padding:2px 9px;font-size:0.75rem;" onclick="clearLog(event)">Clear</button>
       <span id="log-chevron" class="muted" style="font-size:0.78rem;">Expand</span>
     </div>
@@ -2284,6 +2286,24 @@ function toggleSimpleMode() {
   setSimpleMode(!simpleMode);
 }
 
+async function toggleBrowserNotify() {
+  if (!('Notification' in window)) {
+    alert('Browser notifications are not supported here. Use the dah-notify systemd timer instead.');
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    const cur = localStorage.getItem('dah_notify') === '1';
+    localStorage.setItem('dah_notify', cur ? '0' : '1');
+    alert(cur ? 'Browser alerts muted.' : 'Browser alerts enabled.');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    localStorage.setItem('dah_notify', '1');
+    new Notification('DAH', { body: 'Browser alerts enabled.' });
+  }
+}
+
 async function initMode() {
   let serverSimple = false;
   try {
@@ -2479,6 +2499,11 @@ function toggleLogDock(ev) {
 function appendLog(line) {
   const cleanLine = String(line ?? '').trim();
   if (cleanLine.startsWith('ERROR:') || cleanLine.startsWith('Error:')) lastStreamHadError = true;
+  if (cleanLine === 'CANCELED.') {
+    activityTitle = 'Job canceled';
+    activityState = 'idle';
+    renderActivityBanner();
+  }
   if (cleanLine && activityState === 'running') {
     activityLines.push(cleanLine);
     if (activityLines.length > 80) activityLines.shift();
@@ -2497,7 +2522,19 @@ function setLogBusy(busy) {
   if (!badge) return;
   badge.textContent = busy ? 'Running in background...' : 'Idle';
   badge.className = 'badge ' + (busy ? 'warn' : 'ok');
+  const cancelBtn = document.getElementById('btn-cancel-job');
+  if (cancelBtn) cancelBtn.style.display = busy ? 'inline-flex' : 'none';
   if (busy) setLogCollapsed(false);
+}
+
+async function cancelActiveJob(ev) {
+  if (ev) ev.stopPropagation();
+  try {
+    await fetch('/api/cancel', {
+      method: 'POST',
+      headers: { 'X-DAH-Token': getCsrfToken() }
+    });
+  } catch (_) {}
 }
 
 function clearLog(ev) {
@@ -2954,6 +2991,8 @@ async function loadUpdates(refresh = false) {
     const data = await res.json();
     renderUpdateHealth(data.health);
     metaEl.textContent = data.checkedAt ? `Checked: ${formatCheckedTime(data.checkedAt)}` : '';
+    const totalUpd = (data.apt||[]).length + (data.customRepo||[]).length + (data.flatpak||[]).length + (data.snap||[]).length;
+    document.title = totalUpd > 0 ? `(${totalUpd}) DAH — Debian App Hub` : 'DAH — Debian App Hub';
     metaEl.title = data.checkedAt || '';
     if (data.errors && data.errors.length) {
       errEl.textContent = data.errors.join(' | ');
