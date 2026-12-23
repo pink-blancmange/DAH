@@ -805,7 +805,7 @@
   .header-center:hover .theme-pop,
   .header-center:focus-within .theme-pop,
   .header-center .theme-pop:hover {
-    max-width: 96px;
+    max-width: 132px;
     margin-left: 10px;
     opacity: 1;
     transform: translateX(0);
@@ -1075,7 +1075,7 @@
   }
   .header-right:hover .theme-pop,
   .header-right:focus-within .theme-pop {
-    max-width: 96px;
+    max-width: 132px;
     margin-right: 10px;
     opacity: 1;
     transform: translateX(0);
@@ -1882,11 +1882,11 @@
       </nav>
 </div>
     <div class="header-right">
-      <div class="theme-pop" role="group" aria-label="Theme">
+      <div class="theme-pop" role="group" aria-label="Theme and Notifications">
         <button type="button" class="theme-swatch black" data-theme-set="black" title="Dark theme" onclick="setDahTheme('black')"></button>
         <button type="button" class="theme-swatch grey" data-theme-set="grey" title="Warm grey theme" onclick="setDahTheme('grey')"></button>
       </div>
-      <button id="btn-notify" class="btn" type="button" style="padding:4px 9px;font-size:0.75rem;" onclick="toggleBrowserNotify()" title="Enable or disable browser notifications">Alerts</button>
+      </div>
       <div id="mode-switch" class="mode-switch" role="group" aria-label="Interface Mode">
         <button id="mode-btn-pro" type="button" class="active" onclick="setSimpleMode(false)" title="Workbench Pro Mode (Kernel, DKMS &amp; raw logs)">Pro</button>
         <button id="mode-btn-simple" type="button" onclick="setSimpleMode(true)" title="Everyday Basic Mode (Clean desktop apps &amp; safe updates)">Basic</button>
@@ -2285,22 +2285,32 @@ function toggleSimpleMode() {
   proUnlocked = true;
   setSimpleMode(!simpleMode);
 }
+function updateNotifyButton() {
+  const btn = document.getElementById("btn-notify");
+  if (!btn) return;
+  if (!("Notification" in window) || Notification.permission === "denied") {
+    btn.style.display = "none";
+    return;
+  }
+  let flag = "0";
+  try { flag = localStorage.getItem("dah_notify") || "0"; } catch (_) {}
+  const active = Notification.permission === "granted" && flag === "1";
+  btn.style.display = active ? "none" : "inline-flex";
+  btn.textContent = Notification.permission === "granted" ? "Tab Alerts Off" : "Alerts";
+}
 
 async function toggleBrowserNotify() {
-  if (!('Notification' in window)) {
-    alert('Browser notifications are not supported here. Use the dah-notify systemd timer instead.');
-    return;
-  }
-  if (Notification.permission === 'granted') {
-    const cur = localStorage.getItem('dah_notify') === '1';
-    localStorage.setItem('dah_notify', cur ? '0' : '1');
-    alert(cur ? 'Browser alerts muted.' : 'Browser alerts enabled.');
-    return;
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "granted") {
+    localStorage.setItem("dah_notify", "1");
+      return;
   }
   const perm = await Notification.requestPermission();
-  if (perm === 'granted') {
-    localStorage.setItem('dah_notify', '1');
-    new Notification('DAH', { body: 'Browser alerts enabled.' });
+  if (perm === "granted") {
+    localStorage.setItem("dah_notify", "1");
+    if (document.hidden) {
+      new Notification("DAH", { body: "Tab alerts enabled for background runs." });
+    }
   }
 }
 
@@ -3848,6 +3858,9 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+if (localStorage.getItem("dah_notify") === null) {
+  localStorage.setItem("dah_notify", "0");
+}
 initMode().then(() => {
   pollKernel(true);
   let savedTab = 'updates';
@@ -3924,5 +3937,6 @@ setInterval(() => pollKernel(false), 30000);
 })();
 </script>
 
+<script>document.addEventListener("DOMContentLoaded", () => { try { updateNotifyButton(); } catch (_) {} });</script>
 </body>
 </html>
