@@ -3018,7 +3018,7 @@ echo "=== Repair complete: APT and dpkg look healthy. ==="`
 			return "", nil, errors.New("AppImage file not found")
 		}
 		_ = os.Chmod(fullPath, 0o755)
-		script := fmt.Sprintf("nohup %s >/dev/null 2>&1 &\necho 'Launched %s'", shQuote(fullPath), base)
+		script := fmt.Sprintf("if command -v setsid >/dev/null 2>&1; then setsid %s >/dev/null 2>&1 < /dev/null & else nohup %s >/dev/null 2>&1 < /dev/null & fi\necho 'Launched %s'", shQuote(fullPath), shQuote(fullPath), base)
 		return "sh", []string{"-c", script}, nil
 
 	case "trial-reboot", "boot-kernel":
@@ -3073,7 +3073,7 @@ systemctl reboot`, shQuote(kver))
 			} else if m == "nvidia" {
 				pat = "nvidia[^,]*"
 			}
-			modChecks.WriteString(fmt.Sprintf(`  if ! printf '%%s\n' "$st" | grep -F ", %s," | grep -E "^%s/.*: installed$" >/dev/null 2>&1; then
+			modChecks.WriteString(fmt.Sprintf(`  if ! printf '%%s\n' "$st" | grep -E ",[[:space:]]*%s[[:space:]]*," | grep -E "^%s([/,][^:]*)*:[[:space:]]*installed$" >/dev/null 2>&1; then
     echo "FLAGGED: %s DKMS build missing for %s" >&2
     failed=1
   fi
@@ -3104,7 +3104,7 @@ if command -v dkms >/dev/null 2>&1; then
   st=$(dkms status -k %s 2>/dev/null || dkms status)
   printf '%%s\n' "$st"
   failed=0
-%s  if printf '%%s\n' "$st" | grep -F ", %s," | grep -viE ": installed$" >/dev/null 2>&1; then
+%s  if printf '%%s\n' "$st" | grep -E ",[[:space:]]*%s[[:space:]]*," | grep -viE ":[[:space:]]*installed$" >/dev/null 2>&1; then
     echo "FLAGGED: one or more DKMS modules failed to build for %s" >&2
     failed=1
   fi
@@ -3165,7 +3165,7 @@ if apt-get install -y %s %s; then
       echo "WARN: dkms autoinstall returned non-zero for %s during pre-flight" >&2
     fi
     st=$(dkms status -k %s 2>/dev/null || dkms status)
-    if printf '%%s\n' "$st" | grep -F ", %s," | grep -viE ": installed$" >/dev/null 2>&1; then
+    if printf '%%s\n' "$st" | grep -E ",[[:space:]]*%s[[:space:]]*," | grep -viE ":[[:space:]]*installed$" >/dev/null 2>&1; then
       dkms_ok=0
     fi
   fi
@@ -4004,10 +4004,6 @@ func main() {
 		streamJobToResponse(w, r)
 	})
 
-	home, _ := os.UserHomeDir()
-	stateDir := filepath.Join(home, ".local", "state", "dah")
-	_ = os.MkdirAll(stateDir, 0o755)
-
 	log.Printf("DAH (Debian App Hub) v%s listening on http://%s", buildVersion, addr)
 	srv := &http.Server{
 		Addr:              addr,
@@ -4089,21 +4085,26 @@ func fetchAppDetails(ctx context.Context, source, id string) (AppDetails, error)
 	}
 	appDetailsMu.Unlock()
 
-	client := &http.Client{Timeout: 8 * time.Second}
 	var out AppDetails
 
 	switch source {
 	case "flatpak":
-		u := "https://flathub.org/api/v2/appstream/" + url.PathEscape(id)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		newFlatpakReq := func(appID string) (*http.Request, error) {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://flathub.org/api/v2/appstream/"+url.PathEscape(appID), nil)
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("User-Agent", "DAH-DebianAppHub/0.8")
+			return req, nil
+		}
+		req, err := newFlatpakReq(id)
 		if err != nil {
 			return out, err
 		}
-		resp, err := client.Do(req)
+		resp, err := httpClient.Do(req)
 		if err != nil {
 			return out, err
 		}
-		defer resp.Body.Close()
 		if resp.StatusCode == http.StatusNotFound {
 			resp.Body.Close()
 			srchURL := "https://flathub.org/api/v2/search/apps?q=" + url.QueryEscape(id)
@@ -4111,31 +4112,33 @@ func fetchAppDetails(ctx context.Context, source, id string) (AppDetails, error)
 			if sErr != nil {
 				return out, fmt.Errorf("flathub returned 404")
 			}
-			sResp, sErr := client.Do(sReq)
+			sReq.Header.Set("User-Agent", "DAH-DebianAppHub/0.8")
+			sResp, sErr := httpClient.Do(sReq)
 			if sErr != nil {
 				return out, fmt.Errorf("flathub returned 404")
 			}
-			defer sResp.Body.Close()
 			var srch struct {
 				Hits []struct {
 					AppID string `json:"app_id"`
 					Name  string `json:"name"`
 				} `json:"hits"`
 			}
-			if sResp.StatusCode != http.StatusOK || json.NewDecoder(sResp.Body).Decode(&srch) != nil || len(srch.Hits) == 0 || srch.Hits[0].AppID == "" {
+			ok := sResp.StatusCode == http.StatusOK && json.NewDecoder(sResp.Body).Decode(&srch) == nil && len(srch.Hits) > 0 && srch.Hits[0].AppID != ""
+			sResp.Body.Close()
+			if !ok {
 				return out, fmt.Errorf("flathub returned 404")
 			}
 			id = srch.Hits[0].AppID
-			req, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://flathub.org/api/v2/appstream/"+url.PathEscape(id), nil)
+			req, err = newFlatpakReq(id)
 			if err != nil {
 				return out, err
 			}
-			resp, err = client.Do(req)
+			resp, err = httpClient.Do(req)
 			if err != nil {
 				return out, err
 			}
-			defer resp.Body.Close()
 		}
+		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			return out, fmt.Errorf("flathub returned %d", resp.StatusCode)
 		}
@@ -4198,7 +4201,7 @@ func fetchAppDetails(ctx context.Context, source, id string) (AppDetails, error)
 			return out, err
 		}
 		req.Header.Set("Snap-Device-Series", "16")
-		resp, err := client.Do(req)
+		resp, err := httpClient.Do(req)
 		if err != nil {
 			return out, err
 		}

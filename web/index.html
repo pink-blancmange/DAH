@@ -740,7 +740,7 @@
   /* --- Centered tab bar + hover-reveal title & theme switcher (all themes) --- */
   .sticky-top header {
     display: grid !important;
-    grid-template-columns: minmax(56px, 1fr) auto minmax(120px, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center !important;
     gap: 14px !important;
     padding-top: 12px !important;
@@ -1645,7 +1645,7 @@
   .brand:hover .brand-text,
   .brand:focus-within .brand-text,
   .brand-wrap:hover .brand-text {
-    max-width: 240px !important;
+    max-width: 340px !important;
     opacity: 1 !important;
     margin-left: 2px !important;
   }
@@ -1660,6 +1660,7 @@
     display: inline-flex !important;
     align-items: center !important;
     line-height: 1 !important;
+    flex-shrink: 0 !important;
   }
   #brand-title::before {
     content: ">" !important;
@@ -1895,7 +1896,6 @@
     font-size: 0.78rem;
     backdrop-filter: blur(6px);
   }
-
 </style>
 
 <style id="dah-drag-handle-css">
@@ -2013,141 +2013,7 @@
   }
 </style>
 
-<style id="dah-ui-audit-polish">
-  /* 1. Softer borders & subtle elevation in warm grey theme */
-  :root[data-theme="grey"] .card,
-  :root[data-theme="grey"] .modal-card,
-  :root[data-theme="grey"] .log-dock,
-  :root[data-theme="grey"] .mode-switch {
-    border-color: rgba(0, 0, 0, 0.08) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.05) !important;
-  }
 
-  :root[data-theme="grey"] .btn:not(.primary):not(.danger) {
-    border-color: rgba(0, 0, 0, 0.12) !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
-  }
-
-  :root[data-theme="grey"] .btn:not(.primary):not(.danger):hover {
-    border-color: rgba(0, 0, 0, 0.22) !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.07);
-  }
-
-  .btn:active {
-    transform: translateY(0.5px);
-  }
-
-  /* 2. Slight polish on toolbar spacing */
-  .toolbar {
-    gap: 8px;
-  }
-  .toolbar .btn {
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-
-  /* 3. Modal entrance animation + hide empty footer bar */
-  @keyframes dahModalIn {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.985);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  .modal-backdrop[style*="flex"] .modal-card,
-  .modal-backdrop[style*="block"] .modal-card,
-  #shot-lightbox[style*="flex"] .lightbox-card,
-  #shot-lightbox[style*="block"] .lightbox-card {
-    animation: dahModalIn 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .modal-foot:empty {
-    display: none !important;
-    padding: 0 !important;
-    border: 0 !important;
-  }
-
-  /* 4. Sleeker dark-glass lightbox chrome (even in warm grey theme) */
-  #shot-lightbox .lightbox-card {
-    background: rgba(18, 20, 24, 0.94) !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    color: #f1f3f5 !important;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
-    backdrop-filter: blur(12px);
-  }
-
-  #shot-lightbox .lightbox-bar {
-    background: transparent !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
-  }
-
-  #shot-lightbox .lightbox-bar .btn {
-    background: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.14) !important;
-    color: #f1f3f5 !important;
-    box-shadow: none !important;
-  }
-
-  #shot-lightbox .lightbox-bar .btn:hover {
-    background: rgba(255, 255, 255, 0.18) !important;
-  }
-
-  #shot-lightbox .muted {
-    color: rgba(241, 243, 245, 0.72) !important;
-  }
-
-  /* Warm grey modal footer, autoremove list & danger button contrast */
-  :root[data-theme="grey"] .modal-foot {
-    background: #e6e3dc !important;
-    border-top: 1px solid rgba(31, 35, 40, 0.14) !important;
-  }
-
-  :root[data-theme="grey"] .modal-pkg-list {
-    background: #e6e2da !important;
-    color: #1f2328 !important;
-    border: 1px solid rgba(31, 35, 40, 0.16) !important;
-  }
-
-  :root[data-theme="grey"] button.btn.danger,
-  :root[data-theme="grey"] .btn.danger {
-    background: #c92a2a !important;
-    background-color: #c92a2a !important;
-    background-image: none !important;
-    border-color: #a61e1e !important;
-    color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important;
-  }
-
-  :root[data-theme="grey"] button.btn.danger:hover,
-  :root[data-theme="grey"] .btn.danger:hover {
-    background: #a61e1e !important;
-    background-color: #a61e1e !important;
-    border-color: #8c1616 !important;
-    color: #ffffff !important;
-  }
-
-
-  :root[data-theme="grey"] .modal-box.warn {
-    background: rgba(180, 120, 0, 0.10) !important;
-    border: 1px solid rgba(154, 103, 0, 0.35) !important;
-    color: #6b4500 !important;
-  }
-
-
-  :root[data-theme="grey"] .modal-box.danger,
-  :root[data-theme="grey"] .modal-box.bad,
-  :root[data-theme="grey"] .modal-box.err {
-    background: rgba(201, 42, 42, 0.08) !important;
-    border: 1px solid rgba(176, 37, 37, 0.35) !important;
-    color: #8c1616 !important;
-  }
-
-</style>
 
 <style id="dah-ui-audit-polish">
   /* Unified soft elevation & borders across dark and warm grey themes */
@@ -2352,8 +2218,7 @@
 <body>
 <div class="sticky-top">
   <header>
-    <div class="brand-wrap">
-      <div class="brand" ondblclick="toggleSimpleMode()" title="Debian App Hub">
+    <div class="brand-wrap"><div class="brand" ondblclick="toggleSimpleMode()" title="Debian App Hub">
         <a href="https://github.com/pink-blancmange/DAH" target="_blank" rel="noopener noreferrer" class="brand-link" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;">
           <div class="brand-mark" aria-hidden="true">
             <img src="/dah-icon.png" alt="" width="42" height="42" style="display:block;border-radius:10px;object-fit:cover;">
@@ -2939,6 +2804,9 @@ async function initMode() {
     if (res.ok) {
       const m = await res.json();
       serverSimple = !!m.simple;
+      if (m.version && typeof window.__dahSetBrandVersion === 'function') {
+        window.__dahSetBrandVersion(m.version);
+      }
     }
   } catch (_) {}
   const params = new URLSearchParams(window.location.search);
@@ -4730,12 +4598,17 @@ setInterval(() => pollKernel(false), 30000);
   const titleEl = document.getElementById("brand-title");
   if (!brand || !titleEl) return;
 
-  const fullText = (titleEl.textContent || "Debian App Hub").trim();
+  const baseText = (titleEl.textContent || "Debian App Hub").trim();
+  const getFullText = () => {
+    const v = (titleEl.dataset.version || "").trim();
+    return v ? `${baseText} · v${v}` : baseText;
+  };
   let timer = null;
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
 
   const runTypewriter = () => {
     stop();
+    const fullText = getFullText();
     titleEl.classList.remove("typing-done");
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       titleEl.textContent = fullText;
@@ -4754,12 +4627,17 @@ setInterval(() => pollKernel(false), 30000);
     }, 36);
   };
 
+  window.__dahSetBrandVersion = (v) => {
+    titleEl.dataset.version = String(v || "").trim();
+    if (!timer) titleEl.textContent = getFullText();
+  };
+
   brand.addEventListener("pointerenter", runTypewriter);
   brand.addEventListener("focusin", runTypewriter);
   brand.addEventListener("pointerleave", () => {
     stop();
     titleEl.classList.remove("typing-done");
-    titleEl.textContent = fullText;
+    titleEl.textContent = getFullText();
   });
 })();
 </script>
@@ -4799,6 +4677,5 @@ setInterval(() => pollKernel(false), 30000);
   });
 })();
 </script>
-
 </body>
 </html>
