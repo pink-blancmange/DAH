@@ -1509,6 +1509,11 @@ func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
 	return rep
 }
 
+func autoHoldEnabled() bool {
+	v := strings.TrimSpace(os.Getenv("DAH_AUTO_HOLD"))
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
 func getCachedOrFreshKernel(ctx context.Context, maxAge time.Duration) KernelReport {
 	kernelMu.RLock()
 	cached := lastKernel
@@ -1518,7 +1523,7 @@ func getCachedOrFreshKernel(ctx context.Context, maxAge time.Duration) KernelRep
 			return cached
 		}
 	}
-	return evaluateKernelsAndDKMS(ctx, true)
+	return evaluateKernelsAndDKMS(ctx, autoHoldEnabled())
 }
 
 func aptPolicyDetails(ctx context.Context, pkgs []string) (map[string]string, map[string]string) {
@@ -3501,7 +3506,7 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 
 		if req.Action == "safe-update" || req.Action == "update-all" || req.Action == "hold-kernel" || req.Action == "unhold-kernel" || req.Action == "stage-kernel" || req.Action == "purge-kernel" {
 			kctx, kcancel := context.WithTimeout(context.Background(), 20*time.Second)
-			shouldHold := werr == nil && req.Action != "unhold-kernel" && req.Action != "hold-kernel"
+			shouldHold := autoHoldEnabled() && werr == nil && req.Action != "unhold-kernel" && req.Action != "hold-kernel"
 			rep := evaluateKernelsAndDKMS(kctx, shouldHold)
 			kcancel()
 			if len(rep.Flagged) > 0 {
