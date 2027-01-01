@@ -4,7 +4,7 @@ A lightweight, local-first web UI and Go daemon for managing packages, updates, 
 
 - **Debian Official Repos (`apt`)**
 - **Custom Third-Party APT Repos** — automatically detected via `apt-cache policy`
-- **Flatpak (Flathub)** — including one-click bootstrap (runtime extensions such as `codecs-extra` may only appear during a full update pass)
+- **Flatpak (Flathub)** — including one-click bootstrap and accurate `flatpak remote-ls --updates` reporting
 - **Snap (Snapcraft)** — with automatic `--classic` confinement fallback
 - **Local AppImages** — auto-extracts `.desktop` names & icons, tracks GitHub Releases or direct URLs, and creates desktop menu entries
 - **Kernel & DKMS Guard** — active background build tracking (avoids false failure alerts mid-compile), EFI/initramfs checks, one-shot GRUB reboot testing, opt-in 3-kernel pruning in **Clean Unused**, and opt-in auto-hold (`DAH_AUTO_HOLD=1`)
@@ -34,10 +34,10 @@ Passwordless `sudo` isn't recommended for most public or desktop installs; only 
 
 ### Option 1: Debian Package (`.deb`) — Recommended
 
-Download `dah_0.8.1_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/DAH/releases) and install:
+Download `dah_0.8.2_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/DAH/releases) and install:
 
 ```bash
-sudo apt install ./dah_0.8.1_amd64.deb
+sudo apt install ./dah_0.8.2_amd64.deb
 ```
 
 After installing, launch **Debian App Hub** from your app menu or start the user service:

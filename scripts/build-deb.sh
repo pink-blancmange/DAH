@@ -2,16 +2,16 @@
 set -euo pipefail
 
 PKG_NAME="dah"
-VERSION="${1:-0.8.1}"
+VERSION="${1:-0.8.2}"
 ARCH="${2:-amd64}"
 OUT_DIR="dist"
 PKG_ROOT="build/${PKG_NAME}_${VERSION}_${ARCH}"
 
 echo "Building ${PKG_NAME} v${VERSION} (${ARCH})..."
 rm -rf "${PKG_ROOT}"
-mkdir -p "${PKG_ROOT}/DEBIAN" "${PKG_ROOT}/usr/bin" "${PKG_ROOT}/usr/share/applications" "${PKG_ROOT}/usr/share/pixmaps"
+mkdir -p "${PKG_ROOT}/DEBIAN" "${PKG_ROOT}/usr/bin" "${PKG_ROOT}/usr/share/applications" "${PKG_ROOT}/usr/share/pixmaps" "${PKG_ROOT}/usr/lib/systemd/user"
 
-CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -trimpath -ldflags="-s -w" -o "${PKG_ROOT}/usr/bin/dah" .
+CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -trimpath -ldflags="-s -w -X main.buildVersion=${VERSION}" -o "${PKG_ROOT}/usr/bin/dah" .
 
 cat > "${PKG_ROOT}/DEBIAN/control" <<EOF
 Package: ${PKG_NAME}
@@ -37,6 +37,32 @@ Terminal=false
 Categories=System;PackageManager;
 EOF
 
+
+cat > "${PKG_ROOT}/usr/lib/systemd/user/dah.service" <<EOF
+[Unit]
+Description=DAH — Debian App Hub
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/dah
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+
 mkdir -p "${OUT_DIR}"
+cat > "${PKG_ROOT}/DEBIAN/postinst" <<'EOF'
+#!/usr/bin/env bash
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+chmod 0755 "${PKG_ROOT}/DEBIAN/postinst"
+
 dpkg-deb --build --root-owner-group "${PKG_ROOT}" "${OUT_DIR}/${PKG_NAME}_${VERSION}_${ARCH}.deb"
 echo "Built ${OUT_DIR}/${PKG_NAME}_${VERSION}_${ARCH}.deb"

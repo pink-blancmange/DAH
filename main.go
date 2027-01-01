@@ -41,7 +41,8 @@ var (
 	kernelMetaI = "linux-image-" + hostArch
 	kernelMetaH = "linux-headers-" + hostArch
 	kernelHoldP = []string{kernelMetaI, kernelMetaH}
-	csrfToken   = generateCSRFToken()
+	buildVersion = "0.8.2"
+	csrfToken    = generateCSRFToken()
 )
 
 func generateCSRFToken() string {
@@ -1687,35 +1688,6 @@ func fetchFlatpakUpdates(ctx context.Context) ([]PackageItem, bool, bool, string
 			Origin:     origin,
 			Installed:  true,
 		})
-	}
-
-	if extOut, extErr := runShort(ctx, 20*time.Second, "flatpak", "list", "--runtime", "--columns=application,branch,origin"); extErr == nil {
-		for _, line := range strings.Split(extOut, "\n") {
-			cols := strings.Split(strings.TrimSpace(line), "\t")
-			if len(cols) < 1 || cols[0] == "" {
-				continue
-			}
-			appID := strings.TrimSpace(cols[0])
-			if !strings.Contains(appID, "codecs-extra") || seen[appID] {
-				continue
-			}
-			branch := ""
-			if len(cols) > 1 {
-				branch = strings.TrimSpace(cols[1])
-			}
-			origin := "flathub"
-			if len(cols) > 2 && strings.TrimSpace(cols[2]) != "" {
-				origin = strings.TrimSpace(cols[2])
-			}
-			seen[appID] = true
-			items = append(items, PackageItem{
-				Name:       appID,
-				NewVersion: branch,
-				Source:     "flatpak",
-				Origin:     origin,
-				Installed:  true,
-			})
-		}
 	}
 
 	return items, true, true, ""
@@ -3710,6 +3682,7 @@ func main() {
 
 	mux.HandleFunc("/api/mode", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
+			"version":   buildVersion,
 			"simple":    defaultSimple,
 			"csrfToken": csrfToken,
 			"privilege": detectPrivilegeInfo(),
@@ -4035,7 +4008,7 @@ func main() {
 	stateDir := filepath.Join(home, ".local", "state", "dah")
 	_ = os.MkdirAll(stateDir, 0o755)
 
-	log.Printf("DAH (Debian App Hub) listening on http://%s", addr)
+	log.Printf("DAH (Debian App Hub) v%s listening on http://%s", buildVersion, addr)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mux,
