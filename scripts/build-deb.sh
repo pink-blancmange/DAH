@@ -60,6 +60,10 @@ set -e
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 fi
+if [ -d /run/systemd/system ]; then
+  echo "DAH user unit installed at /usr/lib/systemd/user/dah.service"
+  echo "To enable/restart for your session: systemctl --user daemon-reload && systemctl --user restart dah.service"
+fi
 exit 0
 EOF
 chmod 0755 "${PKG_ROOT}/DEBIAN/postinst"
