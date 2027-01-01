@@ -41,7 +41,7 @@ var (
 	kernelMetaI = "linux-image-" + hostArch
 	kernelMetaH = "linux-headers-" + hostArch
 	kernelHoldP = []string{kernelMetaI, kernelMetaH}
-	buildVersion = "0.8.2"
+	buildVersion = "0.8.3"
 	csrfToken    = generateCSRFToken()
 )
 
