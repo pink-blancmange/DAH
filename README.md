@@ -1,14 +1,14 @@
 # DAH — Debian App Hub
 
-A lightweight, single-binary local web dashboard for managing software, updates, kernels and DKMS on Debian from one browser tab:
+A lightweight, local-first web UI and Go daemon for managing packages, updates, kernels, and DKMS on Debian from one browser tab:
 
 - **Debian Official Repos (`apt`)**
 - **Custom Third-Party APT Repos** — automatically detected via `apt-cache policy`
-- **Flatpak (Flathub)** — including one-click Flatpak + Flathub bootstrap
+- **Flatpak (Flathub)** — including one-click bootstrap (runtime extensions such as `codecs-extra` may only appear during a full update pass)
 - **Snap (Snapcraft)** — with automatic `--classic` confinement fallback
-- **Local AppImages** — auto-extracts real `.desktop` app names & icons, tracks GitHub Releases or direct URLs, and adds desktop menu entries
-- **Kernel & DKMS Guard** — automatic keep-3 retention, 7-day DKMS retry cooldown, newest-first ordering, one-shot **Boot This Kernel** actions, and pre-testing against active DKMS modules (`wl` / `broadcom-sta`, `facetimehd`, `nvidia`)
-- **Pro & Simple Modes** — switch between the full Workbench view and a streamlined Everyday view via the header toggle
+- **Local AppImages** — auto-extracts `.desktop` names & icons, tracks GitHub Releases or direct URLs, and creates desktop menu entries
+- **Kernel & DKMS Guard** — active background build tracking (avoids false failure alerts mid-compile), EFI/initramfs checks, one-shot GRUB reboot testing, and opt-in pruning in **Clean Unused** (keeps 3 newest by default)
+- **Pro & Simple Modes** — switch between Workbench and Everyday views in the header
 
 ## Screenshots
 
@@ -26,7 +26,7 @@ A lightweight, single-binary local web dashboard for managing software, updates,
 
 ## Privileges & Authentication
 
-Privileged actions use a **password prompt by default** via `pkexec` (Polkit) on desktop sessions—no manual `/etc/sudoers.d/` edits required. If passwordless `sudo` (`sudo -n`) is already configured, DAH uses that first.
+DAH binds to `127.0.0.1:8750` by default and uses CSRF tokens and same-origin checks on mutations. Privileged actions check for passwordless `sudo -n` first, then fall back to `pkexec` (Polkit) on desktop sessions.
 
 Passwordless `sudo` isn't recommended for most public or desktop installs; only consider it if you need unattended automation on a locked-down machine.
 
@@ -34,64 +34,31 @@ Passwordless `sudo` isn't recommended for most public or desktop installs; only 
 
 ### Option 1: Debian Package (`.deb`) — Recommended
 
-Download `dah_0.6.1_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/dah/releases), verify, and install:
+Download `dah_0.7.4_amd64.deb` from [GitHub Releases](https://github.com/pink-blancmange/DAH/releases) and install:
 
-```bash
-sudo apt install ./dah_0.6.1_amd64.deb
-```
-After installing, either launch Debian App Hub from your app menu (it starts the background service automatically) or run:
+sudo apt install ./dah_0.7.4_amd64.deb
 
-```bash
+After installing, launch **Debian App Hub** from your app menu or start the user service:
+
 systemctl --user daemon-reload && systemctl --user enable --now dah.service
-```
 
-### Option 2: Prebuilt Binary (No Go Required)
+### Option 2: Build from Source
 
-Download `dah-linux-amd64` from GitHub Releases and set up the user service:
-
-```bash
-mkdir -p ~/.local/bin ~/.config/systemd/user
-curl -fL https://github.com/pink-blancmange/dah/releases/latest/download/dah-linux-amd64 -o ~/.local/bin/dah
-chmod +x ~/.local/bin/dah
-
-cat > ~/.config/systemd/user/dah.service << 'SVC'
-[Unit]
-Description=DAH — Debian App Hub (Local Web UI)
-After=network.target
-
-[Service]
-Type=simple
-ExecStart=%h/.local/bin/dah
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=default.target
-SVC
-
-systemctl --user daemon-reload
-systemctl --user enable --now dah.service
-```
-
-### Option 3: Install from Source
-
-```bash
-git clone https://github.com/pink-blancmange/dah.git
+git clone https://github.com/pink-blancmange/DAH.git
 cd dah
-./install.sh
-```
-
-`install.sh` installs `golang-go` if missing, builds `~/.local/bin/dah`, sets up the desktop launcher and `dah.service`, and leaves privilege prompts to Polkit/`pkexec` unless you explicitly opt into sudoers rules.
+go vet ./...
+go build -o dah .
 
 Once running, open `http://127.0.0.1:8750` (or launch **Debian App Hub** from your application menu).
 
 ### Optional: Unattended `sudoers` (Power Users Only)
 
-If you specifically want passwordless elevation and accept the trade-off:
+If you want unattended kernel/APT actions without prompts:
 
-```bash
-echo "$USER ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt-mark, /usr/bin/snap, /usr/sbin/dkms, /usr/sbin/update-grub" | sudo tee /etc/sudoers.d/dah && sudo chmod 0440 /etc/sudoers.d/dah
-```
+sudo tee /etc/sudoers.d/dah >/dev/null <<EOF
+$USER ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt-mark, /usr/bin/dpkg, /usr/sbin/dkms, /usr/sbin/grub-reboot, /bin/systemctl
+EOF
+sudo chmod 0440 /etc/sudoers.d/dah
 
 ## Requirements
 
@@ -102,15 +69,18 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt-mark, /usr/bin/s
 
 Config is stored at `~/.config/dah/config.json`:
 
-```json
 {
   "appImageDir": "/home/user/Applications",
   "dkmsModules": []
 }
-```
 
-- Leave `"dkmsModules": []` empty to auto-detect all active DKMS modules on your machine, or specify a list such as `["nvidia", "wl"]` in the Kernel tab.
+Leave `"dkmsModules": []` empty to auto-detect all active DKMS modules on your machine, or specify a list such as `["nvidia", "wl"]` in the Kernel tab.
+
+## Recovery & Caveats
+
+- DKMS reporting `installed` does not guarantee Xorg/Wayland, power management, or Wi-Fi behavior on pinned or legacy drivers.
+- No software guard can recover a headless hang, corrupted `/boot/efi` partition, or bad `initramfs` without local console or live USB media.
 
 ## Notes
 
-- Built primarily around a practical Debian Trixie/Sid + DKMS workflow; feedback and pull requests are welcome, keeping the tool intentionally small and local-first.
+Built primarily around a practical Debian Trixie/Sid + DKMS workflow; feedback and pull requests are welcome, keeping the tool intentionally small and local-first.

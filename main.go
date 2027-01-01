@@ -160,6 +160,9 @@ type KernelAvailable struct {
 type KernelReport struct {
 	CheckedAt       string          `json:"checkedAt"`
 	Arch            string          `json:"arch"`
+	JobRunning      bool            `json:"jobRunning"`
+	JobLabel        string          `json:"jobLabel,omitempty"`
+	Privilege       PrivilegeInfo   `json:"privilege"`
 	DKMSAvailable   bool            `json:"dkmsAvailable"`
 	RunningKernel   string          `json:"runningKernel"`
 	RunningBranch   string          `json:"runningBranch"`
@@ -273,7 +276,7 @@ var (
 	lastKernel  KernelReport
 	ioStateMu   sync.RWMutex
 	httpClient  = &http.Client{Timeout: 8 * time.Second}
-	safeBaseRe  = regexp.MustCompile(`^[A-Za-z0-9._+-]+\.appimage$`)
+	safeBaseRe  = regexp.MustCompile(`(?i)^[A-Za-z0-9._+-]+\.appimage$`)
 )
 
 func findDKMS() string {
@@ -291,6 +294,35 @@ func findDKMS() string {
 func hasCmd(name string) bool {
 	_, err := exec.LookPath(name)
 	return err == nil
+}
+
+type PrivilegeInfo struct {
+	Mode      string `json:"mode"` // "root" | "sudo-nopasswd" | "pkexec" | "none"
+	Available bool   `json:"available"`
+	Hint      string `json:"hint,omitempty"`
+}
+
+func detectPrivilegeInfo() PrivilegeInfo {
+	if os.Geteuid() == 0 {
+		return PrivilegeInfo{Mode: "root", Available: true}
+	}
+	if hasCmd("sudo") {
+		if _, err := runShort(context.Background(), 3*time.Second, "sudo", "-n", "true"); err == nil {
+			return PrivilegeInfo{Mode: "sudo-nopasswd", Available: true}
+		}
+	}
+	if hasCmd("pkexec") {
+		return PrivilegeInfo{Mode: "pkexec", Available: true}
+	}
+	user := os.Getenv("USER")
+	if user == "" {
+		user = "<user>"
+	}
+	return PrivilegeInfo{
+		Mode:      "none",
+		Available: false,
+		Hint:      fmt.Sprintf("No passwordless sudo or pkexec detected. Add /etc/sudoers.d/dah-%s with NOPASSWD for apt-get/dpkg/dkms/apt-mark/grub-reboot/systemctl, or install policykit-1.", user),
+	}
 }
 
 func privilegePrefix() []string {
@@ -1306,12 +1338,23 @@ func detectAvailableKernel(ctx context.Context, runningKernel string, kernels []
 }
 
 func evaluateKernelsAndDKMS(ctx context.Context, autoHold bool) KernelReport {
+	activeJob.mu.Lock()
+	jobRunning := activeJob.Running
+	jobLabel := activeJob.Label
+	activeJob.mu.Unlock()
+	if jobRunning {
+		autoHold = false
+	}
+
 	cfg := loadConfig()
 	dkmsBin := findDKMS()
 	dkmsOK := dkmsBin != ""
 	rep := KernelReport{
 		CheckedAt:      time.Now().Format("2006-01-02 15:04:05"),
 		Arch:           hostArch,
+		JobRunning:     jobRunning,
+		JobLabel:       jobLabel,
+		Privilege:      detectPrivilegeInfo(),
 		DKMSAvailable:  dkmsOK,
 		AllowedBranch:  ">=6.12",
 		ConfiguredMods: cfg.DKMSModules,
@@ -1597,6 +1640,9 @@ func fetchFlatpakUpdates(ctx context.Context) ([]PackageItem, bool, bool, string
 	if !flathubOK {
 		return nil, true, false, ""
 	}
+
+	items := []PackageItem{}
+	seen := map[string]bool{}
 	out, err := runShort(ctx, 40*time.Second, "flatpak", "remote-ls", "--updates", "--columns=application,name,version,origin")
 	if err != nil {
 		msg := strings.TrimSpace(out)
@@ -1605,7 +1651,6 @@ func fetchFlatpakUpdates(ctx context.Context) ([]PackageItem, bool, bool, string
 		}
 		return nil, true, true, "flatpak updates: " + firstLine(msg)
 	}
-	var items []PackageItem
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -1628,6 +1673,7 @@ func fetchFlatpakUpdates(ctx context.Context) ([]PackageItem, bool, bool, string
 		if len(cols) > 3 && strings.TrimSpace(cols[3]) != "" {
 			origin = strings.TrimSpace(cols[3])
 		}
+		seen[appID] = true
 		items = append(items, PackageItem{
 			Name:       appID,
 			Title:      title,
@@ -1637,6 +1683,36 @@ func fetchFlatpakUpdates(ctx context.Context) ([]PackageItem, bool, bool, string
 			Installed:  true,
 		})
 	}
+
+	if extOut, extErr := runShort(ctx, 20*time.Second, "flatpak", "list", "--runtime", "--columns=application,branch,origin"); extErr == nil {
+		for _, line := range strings.Split(extOut, "\n") {
+			cols := strings.Split(strings.TrimSpace(line), "\t")
+			if len(cols) < 1 || cols[0] == "" {
+				continue
+			}
+			appID := strings.TrimSpace(cols[0])
+			if !strings.Contains(appID, "codecs-extra") || seen[appID] {
+				continue
+			}
+			branch := ""
+			if len(cols) > 1 {
+				branch = strings.TrimSpace(cols[1])
+			}
+			origin := "flathub"
+			if len(cols) > 2 && strings.TrimSpace(cols[2]) != "" {
+				origin = strings.TrimSpace(cols[2])
+			}
+			seen[appID] = true
+			items = append(items, PackageItem{
+				Name:       appID,
+				NewVersion: branch,
+				Source:     "flatpak",
+				Origin:     origin,
+				Installed:  true,
+			})
+		}
+	}
+
 	return items, true, true, ""
 }
 
@@ -2982,6 +3058,10 @@ ENTRY=$(awk -F"'" -v k="Linux $KVER" '
     exit
   }
 ' /boot/grub/grub.cfg)
+if [ ! -r /boot/grub/grub.cfg ]; then
+  echo "Cannot read /boot/grub/grub.cfg" >&2
+  exit 1
+fi
 if [ -z "$ENTRY" ]; then
   echo "Could not find a GRUB entry for $KVER in /boot/grub/grub.cfg" >&2
   exit 1
@@ -3026,11 +3106,24 @@ systemctl reboot`, shQuote(kver))
 running=$(uname -r)
 echo "=== Step 1: Staging %s and %s alongside $running ==="
 apt-get update
+if [ -d /boot/efi ] && command -v df >/dev/null 2>&1; then
+  efi_free_mb=$(df -Pm /boot/efi 2>/dev/null | awk 'NR==2 {print $4}')
+  if [ -n "$efi_free_mb" ] && [ "$efi_free_mb" -lt 32 ]; then
+    echo "WARN: /boot/efi has only ${efi_free_mb} MB free; kernel/initramfs updates may fail." >&2
+  fi
+fi
 apt-get install -y %s %s
+if [ -e "/boot/initrd.img-%s" ] && command -v lsinitramfs >/dev/null 2>&1; then
+  if ! lsinitramfs "/boot/initrd.img-%s" >/dev/null 2>&1; then
+    echo "WARN: initrd.img-%s failed integrity check; verify before rebooting." >&2
+  fi
+fi
 
 echo "=== Step 2: Verifying DKMS driver builds for %s ==="
 if command -v dkms >/dev/null 2>&1; then
-  dkms autoinstall -k %s || true
+  if ! dkms autoinstall -k %s; then
+    echo "WARN: dkms autoinstall returned non-zero for %s; inspecting status..." >&2
+  fi
   st=$(dkms status -k %s 2>/dev/null || dkms status)
   printf '%%s\n' "$st"
   failed=0
@@ -3048,8 +3141,8 @@ if command -v dkms >/dev/null 2>&1; then
   fi
 fi
 echo "=== Step 3: SUCCESS — %s passed all DKMS checks! ==="`,
-			imgPkg, hdrPkg, imgPkg, hdrPkg,
-			kver, kver, kver, modChecks.String(), kver, kver,
+			imgPkg, hdrPkg, imgPkg, hdrPkg, kver, kver, kver,
+			kver, kver, kver, kver, modChecks.String(), kver, kver,
 			kver, kver, kver, imgPkg, hdrPkg, kver)
 		return wrapPrivilegedScript(script)
 
@@ -3091,7 +3184,9 @@ apt-get update
 if apt-get install -y %s %s; then
   dkms_ok=1
   if command -v dkms >/dev/null 2>&1; then
-    dkms autoinstall -k %s || true
+    if ! dkms autoinstall -k %s; then
+      echo "WARN: dkms autoinstall returned non-zero for %s during pre-flight" >&2
+    fi
     st=$(dkms status -k %s 2>/dev/null || dkms status)
     if printf '%%s\n' "$st" | grep -F ", %s," | grep -viE ": installed$" >/dev/null 2>&1; then
       dkms_ok=0
@@ -3107,9 +3202,10 @@ if apt-get install -y %s %s; then
       done
     fi
     apt-get purge -y %s %s || true
+    rm -rf "/lib/modules/%s" 2>/dev/null || true
   fi
 fi
-`, tk, imgPkg, hdrPkg, tk, tk, tk, tk, tk, tk, tk, imgPkg, hdrPkg)
+`, tk, imgPkg, hdrPkg, tk, tk, tk, tk, tk, tk, tk, tk, imgPkg, hdrPkg, tk)
 		}
 		pruneBlock := ""
 		if req.Action == "update-all" {
@@ -3237,7 +3333,7 @@ exit 1`, req.Target, req.Target)
 			if err := validatePkgTarget(req.Target); err != nil {
 				return "", nil, err
 			}
-			return "flatpak", []string{"uninstall", "-y", req.Target}, nil
+			return "flatpak", []string{"uninstall", "-y", "--noninteractive", req.Target}, nil
 		case "snap":
 			if err := validatePkgTarget(req.Target); err != nil {
 				return "", nil, err
@@ -3392,16 +3488,8 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 			activeJob.appendLine(scanner.Text())
 		}
 
-		if req.Action == "safe-update" || req.Action == "update-all" || req.Action == "hold-kernel" || req.Action == "unhold-kernel" || req.Action == "stage-kernel" || req.Action == "purge-kernel" {
-			kctx, kcancel := context.WithTimeout(context.Background(), 20*time.Second)
-			rep := evaluateKernelsAndDKMS(kctx, req.Action != "unhold-kernel" && req.Action != "hold-kernel")
-			kcancel()
-			if len(rep.Flagged) > 0 {
-				activeJob.appendLine("FLAGGED kernels: " + strings.Join(rep.Flagged, "; "))
-			}
-		}
-
-		if werr := <-waitCh; werr != nil {
+		werr := <-waitCh
+		if werr != nil {
 			if errors.Is(bgCtx.Err(), context.Canceled) {
 				activeJob.finish("CANCELED.")
 			} else {
@@ -3409,6 +3497,16 @@ func startBackgroundJob(req ActionRequest, bin string, args []string) bool {
 			}
 		} else {
 			activeJob.finish("Finished.")
+		}
+
+		if req.Action == "safe-update" || req.Action == "update-all" || req.Action == "hold-kernel" || req.Action == "unhold-kernel" || req.Action == "stage-kernel" || req.Action == "purge-kernel" {
+			kctx, kcancel := context.WithTimeout(context.Background(), 20*time.Second)
+			shouldHold := werr == nil && req.Action != "unhold-kernel" && req.Action != "hold-kernel"
+			rep := evaluateKernelsAndDKMS(kctx, shouldHold)
+			kcancel()
+			if len(rep.Flagged) > 0 {
+				activeJob.appendLine("FLAGGED kernels: " + strings.Join(rep.Flagged, "; "))
+			}
 		}
 	}()
 
@@ -3609,6 +3707,7 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"simple":    defaultSimple,
 			"csrfToken": csrfToken,
+			"privilege": detectPrivilegeInfo(),
 		})
 	})
 
@@ -3847,6 +3946,23 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("/api/app-details", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
+		defer cancel()
+		src := r.URL.Query().Get("source")
+		id := r.URL.Query().Get("id")
+		details, err := fetchAppDetails(ctx, src, id)
+		if err != nil {
+			status := http.StatusBadGateway
+			if strings.Contains(err.Error(), "returned 404") {
+				status = http.StatusNotFound
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error(), "source": src, "id": id})
+			return
+		}
+		writeJSON(w, http.StatusOK, details)
+	})
+
 	mux.HandleFunc("/api/remove-preview", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("target")
 		src := r.URL.Query().Get("source")
@@ -3923,4 +4039,239 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+}
+
+
+// --- App Details (Flathub + Snapcraft) ---
+type AppDetails struct {
+	Source      string   `json:"source"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Summary     string   `json:"summary"`
+	Description string   `json:"description"`
+	Icon        string   `json:"icon"`
+	Screenshots []string `json:"screenshots"`
+	Homepage    string   `json:"homepage,omitempty"`
+}
+
+type cachedAppDetails struct {
+	data      AppDetails
+	expiresAt time.Time
+}
+
+var (
+	appDetailsMu    sync.Mutex
+	appDetailsCache = map[string]cachedAppDetails{}
+)
+
+func dahFirstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+func dahStripMarkup(s string) string {
+	s = strings.ReplaceAll(s, "</p>", "\n\n")
+	s = strings.ReplaceAll(s, "</li>", "\n")
+	s = strings.ReplaceAll(s, "<li>", "• ")
+	s = strings.ReplaceAll(s, "<br>", "\n")
+	s = strings.ReplaceAll(s, "<br/>", "\n")
+	var b strings.Builder
+	inTag := false
+	for _, r := range s {
+		switch r {
+		case '<':
+			inTag = true
+		case '>':
+			inTag = false
+		default:
+			if !inTag {
+				b.WriteRune(r)
+			}
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func fetchAppDetails(ctx context.Context, source, id string) (AppDetails, error) {
+	source = strings.ToLower(strings.TrimSpace(source))
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return AppDetails{}, errors.New("missing app id")
+	}
+
+	key := source + ":" + id
+	appDetailsMu.Lock()
+	if entry, ok := appDetailsCache[key]; ok && time.Now().Before(entry.expiresAt) {
+		appDetailsMu.Unlock()
+		return entry.data, nil
+	}
+	appDetailsMu.Unlock()
+
+	client := &http.Client{Timeout: 8 * time.Second}
+	var out AppDetails
+
+	switch source {
+	case "flatpak":
+		u := "https://flathub.org/api/v2/appstream/" + url.PathEscape(id)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return out, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return out, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			resp.Body.Close()
+			srchURL := "https://flathub.org/api/v2/search/apps?q=" + url.QueryEscape(id)
+			sReq, sErr := http.NewRequestWithContext(ctx, http.MethodGet, srchURL, nil)
+			if sErr != nil {
+				return out, fmt.Errorf("flathub returned 404")
+			}
+			sResp, sErr := client.Do(sReq)
+			if sErr != nil {
+				return out, fmt.Errorf("flathub returned 404")
+			}
+			defer sResp.Body.Close()
+			var srch struct {
+				Hits []struct {
+					AppID string `json:"app_id"`
+					Name  string `json:"name"`
+				} `json:"hits"`
+			}
+			if sResp.StatusCode != http.StatusOK || json.NewDecoder(sResp.Body).Decode(&srch) != nil || len(srch.Hits) == 0 || srch.Hits[0].AppID == "" {
+				return out, fmt.Errorf("flathub returned 404")
+			}
+			id = srch.Hits[0].AppID
+			req, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://flathub.org/api/v2/appstream/"+url.PathEscape(id), nil)
+			if err != nil {
+				return out, err
+			}
+			resp, err = client.Do(req)
+			if err != nil {
+				return out, err
+			}
+			defer resp.Body.Close()
+		}
+		if resp.StatusCode != http.StatusOK {
+			return out, fmt.Errorf("flathub returned %d", resp.StatusCode)
+		}
+		var payload struct {
+			Name        string `json:"name"`
+			Summary     string `json:"summary"`
+			Description string `json:"description"`
+			Icon        string `json:"icon"`
+			URLs        struct {
+				Homepage string `json:"homepage"`
+			} `json:"urls"`
+			Screenshots []struct {
+				Sizes []struct {
+					Src    string          `json:"src"`
+					Width  json.RawMessage `json:"width"`
+					Height json.RawMessage `json:"height"`
+				} `json:"sizes"`
+			} `json:"screenshots"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+			return out, err
+		}
+		out = AppDetails{
+			Source:      "flatpak",
+			ID:          id,
+			Name:        dahFirstNonEmpty(payload.Name, id),
+			Summary:     payload.Summary,
+			Description: dahStripMarkup(payload.Description),
+			Icon:        payload.Icon,
+			Homepage:    payload.URLs.Homepage,
+		}
+		for _, sc := range payload.Screenshots {
+			bestSrc := ""
+			bestArea := -1
+			for _, sz := range sc.Sizes {
+				if sz.Src == "" || strings.Contains(sz.Src, "/thumbnails/") {
+					continue
+				}
+				var w, h int
+				fmt.Sscanf(strings.Trim(strings.TrimSpace(string(sz.Width)), `"`), "%d", &w)
+				fmt.Sscanf(strings.Trim(strings.TrimSpace(string(sz.Height)), `"`), "%d", &h)
+				area := w * h
+				if area > bestArea || (area == bestArea && bestSrc == "") {
+					bestArea = area
+					bestSrc = sz.Src
+				}
+			}
+			if bestSrc == "" && len(sc.Sizes) > 0 {
+				bestSrc = sc.Sizes[len(sc.Sizes)-1].Src
+			}
+			if bestSrc != "" {
+				out.Screenshots = append(out.Screenshots, bestSrc)
+			}
+		}
+
+	case "snap":
+		u := "https://api.snapcraft.io/v2/snaps/info/" + url.PathEscape(id)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return out, err
+		}
+		req.Header.Set("Snap-Device-Series", "16")
+		resp, err := client.Do(req)
+		if err != nil {
+			return out, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return out, fmt.Errorf("snapcraft returned %d", resp.StatusCode)
+		}
+		var payload struct {
+			Name     string `json:"name"`
+			SnapInfo struct {
+				Title       string `json:"title"`
+				Summary     string `json:"summary"`
+				Description string `json:"description"`
+				Website     string `json:"website"`
+				Media       []struct {
+					Type string `json:"type"`
+					URL  string `json:"url"`
+				} `json:"media"`
+			} `json:"snap"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+			return out, err
+		}
+		out = AppDetails{
+			Source:      "snap",
+			ID:          id,
+			Name:        dahFirstNonEmpty(payload.SnapInfo.Title, payload.Name, id),
+			Summary:     payload.SnapInfo.Summary,
+			Description: payload.SnapInfo.Description,
+			Homepage:    payload.SnapInfo.Website,
+		}
+		for _, m := range payload.SnapInfo.Media {
+			switch m.Type {
+			case "icon":
+				if out.Icon == "" {
+					out.Icon = m.URL
+				}
+			case "screenshot":
+				out.Screenshots = append(out.Screenshots, m.URL)
+			}
+		}
+
+	default:
+		return out, errors.New("unsupported source")
+	}
+
+	appDetailsMu.Lock()
+	appDetailsCache[key] = cachedAppDetails{
+		data:      out,
+		expiresAt: time.Now().Add(30 * time.Minute),
+	}
+	appDetailsMu.Unlock()
+	return out, nil
 }

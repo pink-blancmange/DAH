@@ -656,7 +656,7 @@
     margin-top: 4px;
   }
 
-  :root[data-theme="grey"] body > *:not(.sticky-top):not(.log-dock) {
+  :root[data-theme="grey"] body > *:not(.sticky-top):not(.log-dock):not(.modal-backdrop) {
     position: relative;
     z-index: 1;
   }
@@ -1737,6 +1737,165 @@
     border-left: 1px solid var(--border) !important;
   }
 
+
+  .modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .modal-foot a.btn {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+  }
+  :root[data-theme="grey"] .modal-foot {
+    background: rgba(224, 221, 214, 0.92) !important;
+    border-top-color: rgba(31, 35, 40, 0.16) !important;
+  }
+  :root[data-theme="grey"] .modal-foot a.btn {
+    background: #eceae4 !important;
+    color: #1f2328 !important;
+    border-color: rgba(31, 35, 40, 0.22) !important;
+  }
+  :root[data-theme="grey"] .modal-foot a.btn:hover {
+    background: #e2dfd7 !important;
+  }
+
+
+  /* --- App Details modal sizing, scroll & link polish --- */
+  #app-details-modal .modal-card {
+    width: min(760px, 92vw) !important;
+    max-height: 70vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  #app-details-modal #app-details-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  #app-details-modal .details-desc-text {
+    white-space: pre-line;
+    line-height: 1.5;
+  }
+  #app-details-modal .details-desc-toggle {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--accent, #5b9cf6);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #app-details-modal .details-desc-toggle:hover {
+    text-decoration: underline;
+  }
+  .modal-foot a.btn.homepage-link {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    padding: 6px 12px !important;
+    border-radius: 7px !important;
+    font-size: 0.85rem !important;
+    font-weight: 500 !important;
+    text-decoration: none !important;
+    color: var(--text) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid var(--border-strong) !important;
+    transition: background 0.15s ease, border-color 0.15s ease !important;
+  }
+  .modal-foot a.btn.homepage-link:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: var(--accent, #5b9cf6) !important;
+  }
+  :root[data-theme="grey"] .modal-foot a.btn.homepage-link {
+    background: rgba(255, 255, 255, 0.65) !important;
+    color: #1f2328 !important;
+    border: 1px solid rgba(31, 35, 40, 0.22) !important;
+    box-shadow: 0 1px 2px rgba(31, 35, 40, 0.06) !important;
+  }
+  :root[data-theme="grey"] .modal-foot a.btn.homepage-link:hover {
+    background: #ffffff !important;
+    border-color: rgba(31, 35, 40, 0.36) !important;
+  }
+
+
+  /* --- Screenshot lightbox --- */
+  #shot-lightbox.modal-backdrop {
+    z-index: 450 !important;
+    background: rgba(8, 11, 16, 0.86) !important;
+    padding: 24px !important;
+  }
+  #shot-lightbox .lightbox-card {
+    width: min(1320px, 95vw);
+    height: min(86vh, 900px);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+  #shot-lightbox .lightbox-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+  }
+  #shot-lightbox .lightbox-stage img {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+    border-radius: 4px;
+  }
+  #shot-lightbox .lightbox-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  :root[data-theme="grey"] #shot-lightbox .lightbox-card {
+    background: #eceae4 !important;
+    color: #1f2328 !important;
+    border-color: rgba(31, 35, 40, 0.24) !important;
+  }
+  :root[data-theme="grey"] #shot-lightbox .lightbox-stage {
+    background: rgba(31, 35, 40, 0.08) !important;
+    border-color: rgba(31, 35, 40, 0.18) !important;
+  }
+  #app-details-modal .details-shot-btn {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    backdrop-filter: blur(6px);
+  }
+
 </style>
 
 <style id="dah-drag-handle-css">
@@ -1853,6 +2012,342 @@
     display: none !important;
   }
 </style>
+
+<style id="dah-ui-audit-polish">
+  /* 1. Softer borders & subtle elevation in warm grey theme */
+  :root[data-theme="grey"] .card,
+  :root[data-theme="grey"] .modal-card,
+  :root[data-theme="grey"] .log-dock,
+  :root[data-theme="grey"] .mode-switch {
+    border-color: rgba(0, 0, 0, 0.08) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.05) !important;
+  }
+
+  :root[data-theme="grey"] .btn:not(.primary):not(.danger) {
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
+  }
+
+  :root[data-theme="grey"] .btn:not(.primary):not(.danger):hover {
+    border-color: rgba(0, 0, 0, 0.22) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.07);
+  }
+
+  .btn:active {
+    transform: translateY(0.5px);
+  }
+
+  /* 2. Slight polish on toolbar spacing */
+  .toolbar {
+    gap: 8px;
+  }
+  .toolbar .btn {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  /* 3. Modal entrance animation + hide empty footer bar */
+  @keyframes dahModalIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .modal-backdrop[style*="flex"] .modal-card,
+  .modal-backdrop[style*="block"] .modal-card,
+  #shot-lightbox[style*="flex"] .lightbox-card,
+  #shot-lightbox[style*="block"] .lightbox-card {
+    animation: dahModalIn 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .modal-foot:empty {
+    display: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  /* 4. Sleeker dark-glass lightbox chrome (even in warm grey theme) */
+  #shot-lightbox .lightbox-card {
+    background: rgba(18, 20, 24, 0.94) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: #f1f3f5 !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+    backdrop-filter: blur(12px);
+  }
+
+  #shot-lightbox .lightbox-bar {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+
+  #shot-lightbox .lightbox-bar .btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #f1f3f5 !important;
+    box-shadow: none !important;
+  }
+
+  #shot-lightbox .lightbox-bar .btn:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+  }
+
+  #shot-lightbox .muted {
+    color: rgba(241, 243, 245, 0.72) !important;
+  }
+
+  /* Warm grey modal footer, autoremove list & danger button contrast */
+  :root[data-theme="grey"] .modal-foot {
+    background: #e6e3dc !important;
+    border-top: 1px solid rgba(31, 35, 40, 0.14) !important;
+  }
+
+  :root[data-theme="grey"] .modal-pkg-list {
+    background: #e6e2da !important;
+    color: #1f2328 !important;
+    border: 1px solid rgba(31, 35, 40, 0.16) !important;
+  }
+
+  :root[data-theme="grey"] button.btn.danger,
+  :root[data-theme="grey"] .btn.danger {
+    background: #c92a2a !important;
+    background-color: #c92a2a !important;
+    background-image: none !important;
+    border-color: #a61e1e !important;
+    color: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important;
+  }
+
+  :root[data-theme="grey"] button.btn.danger:hover,
+  :root[data-theme="grey"] .btn.danger:hover {
+    background: #a61e1e !important;
+    background-color: #a61e1e !important;
+    border-color: #8c1616 !important;
+    color: #ffffff !important;
+  }
+
+
+  :root[data-theme="grey"] .modal-box.warn {
+    background: rgba(180, 120, 0, 0.10) !important;
+    border: 1px solid rgba(154, 103, 0, 0.35) !important;
+    color: #6b4500 !important;
+  }
+
+
+  :root[data-theme="grey"] .modal-box.danger,
+  :root[data-theme="grey"] .modal-box.bad,
+  :root[data-theme="grey"] .modal-box.err {
+    background: rgba(201, 42, 42, 0.08) !important;
+    border: 1px solid rgba(176, 37, 37, 0.35) !important;
+    color: #8c1616 !important;
+  }
+
+</style>
+
+<style id="dah-ui-audit-polish">
+  /* Unified soft elevation & borders across dark and warm grey themes */
+  .card,
+  .modal-card,
+  .log-dock,
+  .mode-switch {
+    border-color: rgba(128, 138, 152, 0.22) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+  }
+
+  :root[data-theme="grey"] .card,
+  :root[data-theme="grey"] .modal-card,
+  :root[data-theme="grey"] .log-dock,
+  :root[data-theme="grey"] .mode-switch {
+    border-color: rgba(0, 0, 0, 0.09) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.05) !important;
+  }
+
+  .btn:not(.primary):not(.danger) {
+    border-color: rgba(128, 138, 152, 0.28) !important;
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 80ms ease;
+  }
+
+  :root[data-theme="grey"] .btn:not(.primary):not(.danger) {
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+
+  .btn:active {
+    transform: translateY(0.5px);
+  }
+
+  /* Toolbar spacing & inline icon alignment */
+  .toolbar {
+    gap: 8px;
+  }
+
+  .toolbar .btn,
+  .dah-ico-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .dah-ico {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.9;
+  }
+
+  /* Modal entrance & clean empty footer */
+  @keyframes dahModalIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .modal-backdrop[style*="flex"] .modal-card,
+  .modal-backdrop[style*="block"] .modal-card,
+  #shot-lightbox[style*="flex"] .lightbox-card,
+  #shot-lightbox[style*="block"] .lightbox-card {
+    animation: dahModalIn 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .modal-foot:empty {
+    display: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  /* Sleeker dark-glass lightbox chrome in both themes */
+  #shot-lightbox .lightbox-card {
+    background: rgba(18, 20, 24, 0.94) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: #f1f3f5 !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+    backdrop-filter: blur(12px);
+  }
+
+  #shot-lightbox .lightbox-bar {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+
+  #shot-lightbox .lightbox-bar .btn {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #f1f3f5 !important;
+    box-shadow: none !important;
+  }
+
+  #shot-lightbox .lightbox-bar .btn:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+  }
+
+  #shot-lightbox .muted {
+    color: rgba(241, 243, 245, 0.72) !important;
+  }
+
+  /* Fix modal footer & danger button contrast in warm grey theme */
+  :root[data-theme="grey"] .modal-foot {
+    background: rgba(0, 0, 0, 0.03) !important;
+    border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+  }
+
+  :root[data-theme="grey"] .btn.danger {
+    background: #c92a2a !important;
+    border-color: #b02525 !important;
+    color: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+  }
+
+  :root[data-theme="grey"] .btn.danger:hover {
+    background: #b02525 !important;
+  }
+
+
+  /* Fix modal footer, danger button & autoremove box contrast in warm grey theme */
+  :root[data-theme="grey"] .modal-foot {
+    background: rgba(0, 0, 0, 0.03) !important;
+    border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+  }
+
+  :root[data-theme="grey"] .btn.danger {
+    background: #c92a2a !important;
+    border-color: #b02525 !important;
+    color: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+  }
+
+  :root[data-theme="grey"] .btn.danger:hover {
+    background: #b02525 !important;
+  }
+
+  :root[data-theme="grey"] .modal-card pre,
+  :root[data-theme="grey"] .modal-card textarea,
+  :root[data-theme="grey"] .modal-body pre,
+  :root[data-theme="grey"] .modal-body textarea {
+    background: rgba(0, 0, 0, 0.04) !important;
+    border: 1px solid rgba(0, 0, 0, 0.12) !important;
+    color: #212529 !important;
+  }
+
+</style>
+<!-- /dah-ui-audit-polish -->
+
+<style id="dah-log-status-pill">
+  #log-status {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+    padding: 5px 12px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    line-height: 1 !important;
+    font-size: 0.76rem !important;
+    border-radius: 999px !important;
+  }
+  #log-status.is-running::before {
+    content: "" !important;
+    width: 7px !important;
+    height: 7px !important;
+    border-radius: 50% !important;
+    background: currentColor !important;
+    flex-shrink: 0 !important;
+    animation: dahStatusPulse 1.8s ease-in-out infinite !important;
+  }
+  #log-status.is-running {
+    animation: dahStatusBreath 2.6s ease-in-out infinite !important;
+  }
+  @keyframes dahStatusPulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.82); }
+    50%      { opacity: 1;    transform: scale(1.15); }
+  }
+  @keyframes dahStatusBreath {
+    0%, 100% { filter: brightness(0.96); }
+    50%      { filter: brightness(1.08); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #log-status.is-running,
+    #log-status.is-running::before {
+      animation: none !important;
+    }
+  }
+</style>
+
 </head>
 <body>
 <div class="sticky-top">
@@ -1985,9 +2480,63 @@
       <span id="remove-modal-src" class="badge"></span>
     </div>
     <div id="remove-modal-body" class="card-body"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:rgba(15,20,28,0.6);">
+    <div class="modal-foot">
       <button id="remove-modal-cancel" class="btn" type="button" onclick="closeRemoveModal(false)">Cancel</button>
       <button id="remove-modal-confirm" class="btn danger" type="button" onclick="closeRemoveModal(true)">Remove Package</button>
+    </div>
+  </div>
+</div>
+
+<div id="clean-modal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) closeCleanModal(null)">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="clean-modal-title">
+    <div class="card-head">
+      <span id="clean-modal-title">Clean Unused</span>
+      <span class="badge">Cleanup</span>
+    </div>
+    <div id="clean-modal-body" class="card-body">
+      <div>Removes unused APT packages, cached archives, and any unused Flatpak runtimes.</div>
+      <label style="display:flex;align-items:flex-start;gap:9px;margin-top:14px;cursor:pointer;padding:10px 12px;border-radius:9px;border:1px solid var(--border-strong);background:var(--panel-2);">
+        <input id="clean-prune-kernels" type="checkbox" style="margin-top:3px;">
+        <span>
+          <strong>Also check &amp; remove old kernels?</strong>
+          <div class="muted" style="margin-top:2px;">Keeps your 3 newest kernels and always protects the booted kernel and any held packages.</div>
+          <div id="clean-kernel-preview" class="muted" style="margin-top:4px;font-family:var(--mono);font-size:0.76rem;"></div>
+        </span>
+      </label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" onclick="closeCleanModal(null)">Cancel</button>
+      <button class="btn primary" type="button" onclick="closeCleanModal(true)">Run Cleanup</button>
+    </div>
+  </div>
+</div>
+
+<div id="app-details-modal" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) closeAppDetailsModal()">
+  <div class="modal-card" style="width:min(760px,100%);" role="dialog" aria-modal="true" aria-labelledby="app-details-title">
+    <div class="card-head" style="display:flex;align-items:center;gap:10px;">
+      <img id="app-details-icon" src="" alt="" style="width:32px;height:32px;border-radius:6px;display:none;object-fit:contain;">
+      <span id="app-details-title">App Details</span>
+      <span id="app-details-src" class="badge"></span>
+      <button class="btn" type="button" style="margin-left:auto;padding:3px 9px;" onclick="closeAppDetailsModal()">Close</button>
+    </div>
+    <div id="app-details-body" class="card-body"></div>
+    <div id="app-details-footer" class="modal-foot"></div>
+  </div>
+</div>
+
+<div id="shot-lightbox" class="modal-backdrop" style="display:none;" onclick="if(event.target===this) closeShotLightbox()">
+  <div class="lightbox-card" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <div class="lightbox-bar">
+      <strong id="lightbox-title">Screenshot</strong>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="lightbox-prev" class="btn" type="button" onclick="stepShotLightbox(-1)">Prev</button>
+        <span id="lightbox-counter" class="muted">1 / 1</span>
+        <button id="lightbox-next" class="btn" type="button" onclick="stepShotLightbox(1)">Next</button>
+        <button class="btn" type="button" onclick="closeShotLightbox()">Close</button>
+      </div>
+    </div>
+    <div class="lightbox-stage">
+      <img id="lightbox-img" src="" alt="Expanded screenshot">
     </div>
   </div>
 </div>
@@ -2188,19 +2737,89 @@ async function handleRunAllUpdates() {
   }
 }
 
+let cleanModalResolver = null;
+
+function closeCleanModal(confirmed) {
+  const modal = document.getElementById('clean-modal');
+  const chk = document.getElementById('clean-prune-kernels');
+  const pruneKernels = !!(confirmed && chk && chk.checked);
+  if (modal) modal.style.display = 'none';
+  if (cleanModalResolver) {
+    const fn = cleanModalResolver;
+    cleanModalResolver = null;
+    fn(confirmed ? { pruneKernels } : null);
+  }
+}
+
+function updateCleanKernelPreview(rep) {
+  const prev = document.getElementById('clean-kernel-preview');
+  if (!prev) return;
+  const ks = (rep && rep.kernels) ? rep.kernels : [];
+  if (!ks.length) {
+    prev.textContent = 'Checking installed kernels…';
+    return;
+  }
+  const nonRunning = ks
+    .filter(k => !k.running)
+    .map(k => k.version)
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const total = ks.length;
+  if (!nonRunning.length) {
+    prev.textContent = 'No extra non-booted kernels detected.';
+  } else if (total > 3) {
+    const excess = total - 3;
+    const targets = nonRunning.slice(0, excess);
+    prev.textContent = `Keeping 3 newest (${total} installed). Will prune oldest: ${targets.join(', ')}`;
+  } else {
+    prev.textContent = `${total} kernel(s) installed (within the 3-kernel limit; nothing will be pruned).`;
+  }
+}
+
+function openCleanUnusedModal() {
+  const modal = document.getElementById('clean-modal');
+  const chk = document.getElementById('clean-prune-kernels');
+  if (chk) chk.checked = false;
+  updateCleanKernelPreview(latestKernelReport);
+  fetch('/api/kernel')
+    .then(r => r.ok ? r.json() : null)
+    .then(rep => {
+      if (rep) {
+        latestKernelReport = rep;
+        updateCleanKernelPreview(rep);
+      }
+    })
+    .catch(() => {});
+  if (!modal) return Promise.resolve({ pruneKernels: false });
+  modal.style.display = 'flex';
+  return new Promise(resolve => {
+    cleanModalResolver = resolve;
+  });
+}
+
 async function handleCleanUnused() {
+  const choice = await openCleanUnusedModal();
+  if (!choice) return;
+
   const btn = document.getElementById('btn-clean-unused');
-  const orig = btn ? btn.textContent : 'Free Up Space';
+  const orig = btn ? btn.textContent : 'Clean Unused';
   setUpdateControlsBusy(true);
   if (btn) btn.textContent = 'Cleaning...';
-  activityTitle = 'Removing unused packages & cached files...';
+  activityTitle = choice.pruneKernels
+    ? 'Removing unused packages & pruning old kernels...'
+    : 'Removing unused packages & cached files...';
   activityLines = ['Running apt autoremove & cache cleanup...'];
   activityState = 'running';
   renderActivityBanner();
   try {
     await runStream({ action: 'clean-unused' });
+    if (choice.pruneKernels) {
+      activityLines.push('Checking & pruning old kernels...');
+      renderActivityBanner();
+      await runStream({ action: 'prune-kernels' });
+      await pollKernel(true);
+    }
     await loadUpdates(false);
-    activityTitle = 'Cleanup complete';
+    activityTitle = choice.pruneKernels ? 'Cleanup & kernel prune complete' : 'Cleanup complete';
     activityState = 'done';
   } finally {
     if (btn) btn.textContent = orig;
@@ -2247,7 +2866,7 @@ function applyModeUI() {
     runBtn.textContent = simpleMode ? 'Run All Updates' : 'Run All Updates';
   }
   if (cleanBtn) {
-    cleanBtn.textContent = simpleMode ? 'Free Up Space' : 'Clean Unused';
+    cleanBtn.textContent = simpleMode ? 'Clean Unused' : 'Clean Unused';
   }
   if (appImgBtn) {
     appImgBtn.style.display = simpleMode ? 'none' : '';
@@ -2442,14 +3061,14 @@ function renderSearchResults() {
     items.sort((a, b) => (score(b) - score(a)) || getDisplayTitle(a).localeCompare(getDisplayTitle(b), undefined, { sensitivity: 'base' }));
   }
   const body = items.map(it => `
-      <tr>
+      <tr style="cursor:pointer;" onclick="openAppDetails(this.dataset.src || \'\', this.dataset.target || \'\', this.dataset.label || \'\')" data-src="${esc(it.source || '')}" data-target="${esc(it.id || it.name || '')}" data-label="${esc(getDisplayTitle(it))}">
         <td>${renderPkgIdentity(it)}</td>
         <td>${srcBadge(it.source)} ${it.origin ? `<span class="muted">${esc(it.origin)}</span>` : ''}</td>
         <td>${it.version ? `<code>${esc(it.version)}</code>` : '<span class="muted">-</span>'}</td>
         <td class="muted">${esc(it.description)}</td>
         <td>${it.installed
           ? '<span class="badge ok">Installed</span>'
-          : `<button class="btn primary row-install-btn" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installBtn(this)">Install</button>`}</td>
+          : `<button class="btn primary row-install-btn" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="event.stopPropagation(); installBtn(this)">Install</button>`}</td>
       </tr>
     `).join('');
   const btnStyle = active => active
@@ -2462,9 +3081,12 @@ function renderSearchResults() {
             <span>Search Results for "${esc(lastSearchQuery)}"</span>
             <span class="badge">${items.length}</span>
           </div>
-          <div style="display:inline-flex;gap:2px;justify-self:center;" role="group" aria-label="Sort results">
-            <button class="btn" style="${btnStyle(searchSortMode === 'smart')}" onclick="setSearchSort('smart')" title="Current default relevance and source order">Smart</button>
-            <button class="btn" style="${btnStyle(searchSortMode === 'az')}" onclick="setSearchSort('az')" title="Sort alphabetically by app name">A–Z</button>
+          <div style="display:inline-flex;align-items:center;gap:6px;justify-self:center;">
+            <span class="muted" style="font-size:0.85rem;line-height:1;" title="Sort order" aria-hidden="true">⇅</span>
+            <div class="mode-switch" role="group" aria-label="Sort results">
+              <button type="button" class="${searchSortMode === 'smart' ? 'active' : ''}" onclick="setSearchSort('smart')" title="Sort by relevance and preferred package source">Smart</button>
+              <button type="button" class="${searchSortMode === 'az' ? 'active' : ''}" onclick="setSearchSort('az')" title="Sort alphabetically by app name (A–Z)">A–Z</button>
+            </div>
           </div>
           <div style="justify-self:end;">
             <button class="btn" style="padding:3px 9px;font-size:0.78rem;" onclick="document.getElementById('search-q').value=''; loadFeaturedStore();">Back to Featured</button>
@@ -2530,7 +3152,7 @@ function setLogBusy(busy) {
   const badge = document.getElementById('log-status');
   if (!badge) return;
   badge.textContent = busy ? 'Running in background...' : 'Idle';
-  badge.className = 'badge ' + (busy ? 'warn' : 'ok');
+  badge.className = 'badge ' + (busy ? 'warn is-running' : 'ok');
   const cancelBtn = document.getElementById('btn-cancel-job');
   if (cancelBtn) cancelBtn.style.display = busy ? 'inline-flex' : 'none';
   if (busy) setLogCollapsed(false);
@@ -2653,7 +3275,19 @@ async function pollKernel(fresh = false) {
       }
     }
 
-    if (rep.flagged && rep.flagged.length) {
+    const logBadge = document.getElementById('log-status');
+    const isBuilding = !!(rep.jobRunning || (logBadge && logBadge.classList.contains('is-running')));
+    const priv = rep.privilege || null;
+
+    if (priv && priv.available === false) {
+      banner.style.display = 'block';
+      banner.className = 'flag-banner held';
+      banner.innerHTML = `<strong>PRIVILEGE CHECK:</strong> ${esc(priv.hint || 'No passwordless sudo or pkexec detected.')}`;
+    } else if (isBuilding) {
+      banner.style.display = 'block';
+      banner.className = 'flag-banner held';
+      banner.innerHTML = `<strong>BUILDING DKMS:</strong> ${esc(rep.jobLabel || 'Kernel/driver job in progress')} — status checks will settle once complete.`;
+    } else if (rep.flagged && rep.flagged.length) {
       banner.style.display = 'block';
       banner.className = 'flag-banner';
       banner.innerHTML = `<strong>DKMS FLAGGED · KERNEL HELD:</strong> ${esc(rep.flagged.join(' · '))}`;
@@ -2671,7 +3305,7 @@ async function pollKernel(fresh = false) {
       </div>
       <div class="step-box">
         <h4>Kernel Updates <span class="badge ok" style="margin-left:6px;">Automatic</span></h4>
-        <p style="margin-top:6px;">Keeps the 3 newest kernels</p>
+        <p style="margin-top:6px;">Side-by-side install with DKMS verification</p>
       </div>
       <div class="step-box">
         <h4>DKMS Guard <span class="badge ${rep.dkmsAvailable === false ? '' : (rep.allHealthy ? 'ok' : 'bad')}" style="margin-left:6px;">${rep.dkmsAvailable === false ? 'N/A' : (rep.allHealthy ? 'Healthy' : 'Flagged')}</span></h4>
@@ -2691,7 +3325,10 @@ async function pollKernel(fresh = false) {
         ? `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="stageKernel(this.getAttribute('data-kver'))">1. Install &amp; Verify DKMS (${esc(avail.targetUname)})</button>`
         : `<span class="muted">Run Check Updates to refresh candidate</span>`;
 
-      if (avail.alreadyStaged && avail.stagedDkmsReady) {
+      if (isBuilding) {
+        stageStatus = `<span class="badge warn is-running">Building DKMS…</span>`;
+        primaryBtn = `<button class="btn" type="button" disabled>Waiting for build…</button>`;
+      } else if (avail.alreadyStaged && avail.stagedDkmsReady) {
         stageStatus = `<span class="badge ok">Staged &amp; DKMS Verified — Ready to Reboot</span>`;
         primaryBtn = `<button class="btn primary" data-kver="${esc(avail.targetUname)}" onclick="trialReboot(this.getAttribute('data-kver'))">2. Reboot to Test (${esc(avail.targetUname)})</button>`;
       } else if (avail.alreadyStaged && !avail.stagedDkmsReady) {
@@ -2758,10 +3395,23 @@ async function pollKernel(fresh = false) {
     const modHeaders = tracked.map(m => `<th>${esc(m)} DKMS</th>`).join('');
     const kernels = [...(rep.kernels || [])].sort((a, b) => (b.version || "").localeCompare(a.version || "", undefined, { numeric: true }));
     const rows = kernels.map(k => {
+      const rowBuilding = isBuilding && !k.running && (!k.healthy || (avail.targetUname && k.version === avail.targetUname));
       const modCells = tracked.map(m => {
         const ok = k.moduleOk && k.moduleOk[m];
-        return `<td>${ok ? `<span class="badge ok">${esc(m)} installed</span>` : `<span class="badge bad">${esc(m)} missing</span>`}</td>`;
+        if (ok) return `<td><span class="badge ok">${esc(m)} installed</span></td>`;
+        if (rowBuilding) return `<td><span class="badge warn is-running">${esc(m)} building…</span></td>`;
+        return `<td><span class="badge bad">${esc(m)} missing</span></td>`;
       }).join('');
+      const statusCell = k.healthy
+        ? '<span class="badge ok">Ready</span>'
+        : (rowBuilding
+          ? '<span class="badge warn is-running">Building…</span>'
+          : `<span class="badge bad">${esc((k.issues || []).join(', '))}</span>`);
+      const actionCell = k.running
+        ? '<span class="muted">Active</span>'
+        : (rowBuilding
+          ? '<span class="muted">Building…</span>'
+          : `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot Once (Next Reboot)</button>`);
       return `
       <tr>
         <td>
@@ -2770,10 +3420,8 @@ async function pollKernel(fresh = false) {
           
         </td>
         ${modCells}
-        <td>${k.healthy ? '<span class="badge ok">Ready</span>' : `<span class="badge bad">${esc((k.issues || []).join(', '))}</span>`}</td>
-        <td>${k.running
-          ? '<span class="muted">Active</span>'
-          : `<button class="btn warn" type="button" onclick="bootKernel('${esc(k.version)}')" title="One-shot reboot into this kernel via GRUB">Boot Once (Next Reboot)</button>`}</td>
+        <td>${statusCell}</td>
+        <td>${actionCell}</td>
       </tr>
     `;
     }).join('');
@@ -2794,7 +3442,7 @@ async function pollKernel(fresh = false) {
       <div class="card" style="margin-bottom:12px;">
         <div class="card-head"><span>About Kernels</span></div>
         <p class="muted" style="margin:0;padding:12px 16px;font-size:0.88rem;line-height:1.5;">
-          Keeps the 3 newest kernels automatically. If a new one misbehaves, use Boot Once (Next Reboot) on an older row—it uses GRUB one-shot so a later reboot returns to your default.
+          If a new kernel misbehaves, use Boot Once (Next Reboot) on an older row—it uses GRUB one-shot so a later reboot returns to your default. Note: DKMS reporting green doesn't guarantee display/Wi-Fi behavior on pinned drivers, and a broken early boot still needs local/GRUB recovery.
         </p>
       </div>
     ` : '';
@@ -3373,11 +4021,13 @@ function renderFeaturedStore(data) {
   const picked = pool.slice(0, 9);
 
   const tiles = picked.map(it => {
+    const detailId = it.id || it.name || '';
+    const detailLabel = getDisplayTitle(it) || it.name || '';
     const actionBtn = it.installed
       ? '<span class="badge ok">Installed</span>'
-      : `<button class="btn primary" style="padding:4px 11px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="installFeaturedBtn(this)">Install</button>`;
+      : `<button class="btn primary" style="padding:4px 11px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" onclick="event.stopPropagation(); installFeaturedBtn(this)">Install</button>`;
     return `
-      <div class="store-tile">
+      <div class="store-tile" style="cursor:pointer;" data-src="${esc(it.source || '')}" data-target="${esc(detailId)}" data-label="${esc(detailLabel)}" onclick="openAppDetails(this.dataset.src || '', this.dataset.target || '', this.dataset.label || '')">
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div>${renderPkgIdentity(it)}</div>
           <div class="store-tile-desc">${esc(it.description || 'No description available.')}</div>
@@ -3574,7 +4224,7 @@ function renderInstalled() {
               ${it.source === 'appimage' ? `<button class="btn primary" style="padding:4px 10px;font-size:0.78rem;" data-name="${esc(it.name)}" onclick="launchAppImageBtn(this)">Open</button>` : ''}
               ${it.protected
                 ? '<span class="badge" title="Essential system component">System</span>'
-                : `<button class="btn danger" style="padding:4px 10px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(displayTitle)}" onclick="removeBtn(this)">Uninstall</button>`}
+                : `<button class="btn danger" style="padding:4px 10px;font-size:0.78rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(displayTitle)}" onclick="event.stopPropagation(); removeBtn(this)">Uninstall</button>`}
             </div>
           </div>
         </div>
@@ -3626,7 +4276,7 @@ function renderInstalled() {
         ` : ''}
         ${it.protected
           ? '<span class="badge" title="Essential system, library, or driver package">Protected</span>'
-          : `<button class="btn danger" style="padding:3px 8px;font-size:0.77rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="removeBtn(this)">Uninstall</button>`}
+          : `<button class="btn danger" style="padding:3px 8px;font-size:0.77rem;" data-src="${esc(it.source)}" data-target="${esc(it.name)}" data-label="${esc(it.title || it.name)}" onclick="event.stopPropagation(); removeBtn(this)">Uninstall</button>`}
       </div></td>
     </tr>
   `;
@@ -3657,6 +4307,180 @@ function renderInstalled() {
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">${pills}</div>
     ${sectionsHtml || '<div class="card"><div class="card-head"><span class="muted">No packages in this group.</span></div></div>'}
   `;
+}
+
+let currentAppDetails = null;
+let currentShotIdx = 0;
+
+function syncShotLightbox() {
+  const shots = currentAppDetails && currentAppDetails.screenshots;
+  if (!shots || !shots.length) return;
+  const img = document.getElementById('lightbox-img');
+  const counter = document.getElementById('lightbox-counter');
+  const title = document.getElementById('lightbox-title');
+  const prev = document.getElementById('lightbox-prev');
+  const next = document.getElementById('lightbox-next');
+  if (img) {
+    img.src = shots[currentShotIdx];
+    img.alt = `${currentAppDetails.name || 'App'} screenshot ${currentShotIdx + 1}`;
+  }
+  if (counter) counter.textContent = `${currentShotIdx + 1} / ${shots.length}`;
+  if (title) title.textContent = currentAppDetails.name || 'Screenshot';
+  const multi = shots.length > 1;
+  if (prev) prev.style.display = multi ? '' : 'none';
+  if (next) next.style.display = multi ? '' : 'none';
+}
+
+function openShotLightbox(idx = 0) {
+  const shots = currentAppDetails && currentAppDetails.screenshots;
+  if (!shots || !shots.length) return;
+  currentShotIdx = ((idx % shots.length) + shots.length) % shots.length;
+  setDetailsShot(currentShotIdx);
+  syncShotLightbox();
+  const lb = document.getElementById('shot-lightbox');
+  if (lb) lb.style.display = 'flex';
+}
+
+function closeShotLightbox() {
+  const lb = document.getElementById('shot-lightbox');
+  if (lb) lb.style.display = 'none';
+}
+
+function stepShotLightbox(delta) {
+  const shots = currentAppDetails && currentAppDetails.screenshots;
+  if (!shots || !shots.length) return;
+  setDetailsShot(currentShotIdx + delta);
+  syncShotLightbox();
+}
+
+document.addEventListener('keydown', (e) => {
+  const lb = document.getElementById('shot-lightbox');
+  const lbOpen = lb && lb.style.display !== 'none';
+  if (e.key === 'Escape') {
+    if (lbOpen) { closeShotLightbox(); return; }
+    closeAppDetailsModal();
+  } else if (lbOpen && e.key === 'ArrowLeft') {
+    stepShotLightbox(-1);
+  } else if (lbOpen && e.key === 'ArrowRight') {
+    stepShotLightbox(1);
+  }
+});
+
+function closeAppDetailsModal() {
+  const m = document.getElementById('app-details-modal');
+  if (m) m.style.display = 'none';
+  currentAppDetails = null;
+}
+
+var detailsDescExpanded = false;
+
+function toggleDetailsDesc() {
+  if (!currentAppDetails || !currentAppDetails.description) return;
+  const textEl = document.getElementById('details-desc-text');
+  const btnEl = document.getElementById('details-desc-toggle');
+  if (!textEl || !btnEl) return;
+  detailsDescExpanded = !detailsDescExpanded;
+  if (detailsDescExpanded) {
+    textEl.textContent = currentAppDetails.description;
+    btnEl.textContent = 'Show less';
+  } else {
+    textEl.textContent = currentAppDetails.description.slice(0, 320).trimEnd() + '…';
+    btnEl.textContent = 'Show more';
+  }
+}
+
+function setDetailsShot(idx) {
+  if (!currentAppDetails || !currentAppDetails.screenshots || !currentAppDetails.screenshots.length) return;
+  const shots = currentAppDetails.screenshots;
+  currentShotIdx = (idx + shots.length) % shots.length;
+  const img = document.getElementById('details-shot-img');
+  const counter = document.getElementById('details-shot-counter');
+  if (img) img.src = shots[currentShotIdx];
+  if (counter) counter.textContent = `${currentShotIdx + 1} / ${shots.length}`;
+}
+
+async function openAppDetails(source, id, fallbackLabel = '') {
+  const src = (source || '').toLowerCase();
+  if (src !== 'flatpak' && src !== 'snap') return;
+
+  const modal = document.getElementById('app-details-modal');
+  const titleEl = document.getElementById('app-details-title');
+  const srcEl = document.getElementById('app-details-src');
+  const iconEl = document.getElementById('app-details-icon');
+  const bodyEl = document.getElementById('app-details-body');
+  const footerEl = document.getElementById('app-details-footer');
+
+  titleEl.textContent = fallbackLabel || id;
+  srcEl.textContent = typeof friendlySourceLabel === 'function' ? friendlySourceLabel(src) : src;
+  srcEl.className = `badge ${src}`;
+  iconEl.style.display = 'none';
+  bodyEl.innerHTML = '<div class="muted">Loading screenshots and description…</div>';
+  footerEl.innerHTML = '';
+  modal.style.display = 'flex';
+
+  try {
+    const res = await fetch(`/api/app-details?source=${encodeURIComponent(src)}&id=${encodeURIComponent(id)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    currentAppDetails = d;
+    currentShotIdx = 0;
+
+    titleEl.textContent = d.name || fallbackLabel || id;
+    if (d.icon) {
+      iconEl.src = d.icon;
+      iconEl.style.display = 'block';
+    }
+
+    let html = `<div class="muted" style="margin-bottom:10px;"><code>${esc(d.id)}</code></div>`;
+    if (d.summary) {
+      html += `<div style="font-weight:600;margin-bottom:8px;">${esc(d.summary)}</div>`;
+    }
+    if (d.screenshots && d.screenshots.length) {
+      html += `
+        <div style="margin:10px 0 14px;">
+          <div style="position:relative;background:rgba(0,0,0,0.35);border:1px solid var(--border);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:220px;">
+            <img id="details-shot-img" src="${esc(d.screenshots[0])}" alt="${esc(d.name)} screenshot" style="max-width:100%;max-height:360px;object-fit:contain;display:block;cursor:zoom-in;" onclick="openShotLightbox(currentShotIdx)"><button class="btn details-shot-btn" type="button" onclick="openShotLightbox(currentShotIdx)" title="Open larger screenshot">Zoom ⤢</button>
+          </div>
+          ${d.screenshots.length > 1 ? `
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+              <button class="btn" type="button" onclick="setDetailsShot(currentShotIdx - 1)">Prev</button>
+              <span id="details-shot-counter" class="muted">1 / ${d.screenshots.length}</span>
+              <button class="btn" type="button" onclick="setDetailsShot(currentShotIdx + 1)">Next</button>
+            </div>` : ''}
+        </div>
+      `;
+    }
+    if (d.description) {
+      const descLimit = 320;
+      const isLong = d.description.length > descLimit;
+      const shortDesc = isLong ? d.description.slice(0, descLimit).trimEnd() + '…' : d.description;
+      html += `
+        <div class="details-desc-wrap">
+          <div id="details-desc-text" class="details-desc-text">${esc(shortDesc)}</div>
+          ${isLong ? `<button id="details-desc-toggle" class="details-desc-toggle" type="button" onclick="toggleDetailsDesc()">Show more</button>` : ''}
+        </div>
+      `;
+    } else {
+      html += `<div class="muted">No extended description available.</div>`;
+    }
+    bodyEl.innerHTML = html;
+
+    footerEl.innerHTML = `
+      ${d.homepage ? `<a class="btn homepage-link" href="${esc(d.homepage)}" target="_blank" rel="noopener">Homepage <span aria-hidden="true">↗</span></a>` : ''}
+      <button class="btn primary" type="button" onclick="installFromDetails()">Install</button>
+    `;
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="muted">Couldn't load store metadata (${esc(String(err))}).</div>`;
+  }
+}
+
+async function installFromDetails() {
+  if (!currentAppDetails) return;
+  const { source, id, name } = currentAppDetails;
+  closeAppDetailsModal();
+  if (typeof runStream === 'function') {
+    await runStream({ action: 'install', source, target: id, label: name });
+  }
 }
 
 let removeModalResolver = null;
@@ -3843,6 +4667,7 @@ async function reconnectActiveJob() {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && cleanModalResolver) { e.preventDefault(); closeCleanModal(null); return; }
   if (e.key === 'Escape' && removeModalResolver) { e.preventDefault(); closeRemoveModal(false); return; }
   const tag = (e.target && e.target.tagName) || '';
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -3867,6 +4692,9 @@ initMode().then(() => {
   if (!['updates', 'store', 'installed', 'kernel'].includes(savedTab)) savedTab = 'updates';
   switchTab(savedTab);
   reconnectActiveJob();
+}).catch((err) => {
+  console.error('initMode failed:', err);
+  switchTab('updates');
 });
 setInterval(() => pollKernel(false), 30000);
 </script>
@@ -3937,5 +4765,40 @@ setInterval(() => pollKernel(false), 30000);
 </script>
 
 <script>document.addEventListener("DOMContentLoaded", () => { try { updateNotifyButton(); } catch (_) {} });</script>
+
+<script id="dah-ui-audit-icons">
+(function() {
+  const ICONS = {
+    refresh: '<svg class="dah-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+    download: '<svg class="dah-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>',
+    broom: '<svg class="dah-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
+  };
+
+  function decorateButtons() {
+    document.querySelectorAll('.toolbar button, .toolbar .btn').forEach((el) => {
+      if (el.querySelector('.dah-ico')) return;
+      const label = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      let svg = '';
+      if (label.includes('check updates') || label === 'refresh') svg = ICONS.refresh;
+      else if (label.includes('run all') || label.includes('update all')) svg = ICONS.download;
+      else if (label.includes('free up space') || label.includes('clean unused')) svg = ICONS.broom;
+      if (!svg) return;
+      el.classList.add('dah-ico-btn');
+      el.insertAdjacentHTML('afterbegin', svg);
+    });
+  }
+
+  decorateButtons();
+  setTimeout(decorateButtons, 0);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', decorateButtons);
+  }
+  new MutationObserver(decorateButtons).observe(document.body || document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+})();
+</script>
+
 </body>
 </html>

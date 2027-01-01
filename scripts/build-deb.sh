@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-0.7.0}"
+VERSION="${1:-0.7.4}"
 ARCH="amd64"
 PKG_NAME="dah"
 OUT_DIR="dist"
